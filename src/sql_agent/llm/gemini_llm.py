@@ -1,0 +1,128 @@
+"""Google Gemini adapter (free tier available: https://aistudio.google.com/apikey)."""
+
+from __future__ import annotations
+
+import os
+import time
+
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types
+
+from .base import AssistantTurn, Message, ToolCall, ToolResults, ToolSpec, Usage, UserMessage
+
+DEFAULT_MODEL = "gemini-2.5-flash"  # override with GEMINI_MODEL
+MAX_RETRIES = 5
+
+
+class GeminiLLM:
+    def __init__(self, model: str | None = None, api_key: str | None = None) -> None:
+        key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not key:
+            raise RuntimeError(
+                "GEMINI_API_KEY is not set. Get a free key at https://aistudio.google.com/apikey"
+            )
+        self.model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+        self.name = f"gemini:{self.model}"
+        self.client = genai.Client(api_key=key)
+        self.min_interval = float(os.environ.get("GEMINI_MIN_INTERVAL_S", "6"))  # ~10 req/min
+        self._last_call = 0.0
+
+    def chat(self, system: str, history: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
+        config = types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.0,  # repeatable evals
+            # We run the tools ourselves: this *is* the agent loop we want to own.
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            tools=[
+                types.Tool(
+                    function_declarations=[
+                        types.FunctionDeclaration(
+                            name=t.name,
+                            description=t.description,
+                            parameters_json_schema=t.parameters,
+                        )
+                        for t in tools
+                    ]
+                )
+            ]
+            if tools
+            else None,
+        )
+        contents = _to_contents(history)
+        for attempt in range(MAX_RETRIES + 1):
+            self._throttle()
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model, contents=contents, config=config
+                )
+                return _from_response(response)
+            except genai_errors.APIError as e:
+                # 429 = free-tier rate limit, 5xx = overloaded: wait and retry.
+                if attempt == MAX_RETRIES or (e.code != 429 and (e.code or 0) < 500):
+                    raise
+                time.sleep(min(60, 5 * 2**attempt))
+        raise RuntimeError("unreachable")
+
+    def _throttle(self) -> None:
+        """Free tiers allow only a few requests per minute: space calls out."""
+        wait = self.min_interval - (time.monotonic() - self._last_call)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_call = time.monotonic()
+
+
+def _to_contents(history: list[Message]) -> list[types.Content]:
+    contents = []
+    for m in history:
+        if isinstance(m, UserMessage):
+            contents.append(types.Content(role="user", parts=[types.Part(text=m.text)]))
+        elif isinstance(m, AssistantTurn):
+            # Replay the model's own Content unchanged (keeps thought signatures).
+            contents.append(m.raw or types.Content(role="model", parts=[types.Part(text=m.text)]))
+        elif isinstance(m, ToolResults):
+            contents.append(
+                types.Content(
+                    role="user",
+                    parts=[
+                        types.Part.from_function_response(
+                            name=r.name,
+                            id=r.call_id or None,
+                            response={"error": r.content} if r.is_error else {"result": r.content},
+                        )
+                        for r in m.results
+                    ],
+                )
+            )
+    return contents
+
+
+def _from_response(response) -> AssistantTurn:
+    usage = Usage()
+    if response.usage_metadata:
+        usage = Usage(
+            response.usage_metadata.prompt_token_count or 0,
+            response.usage_metadata.candidates_token_count or 0,
+        )
+    if not response.candidates or response.candidates[0].content is None:
+        return AssistantTurn(stop_reason="refusal", usage=usage)
+    candidate = response.candidates[0]
+    content = candidate.content
+    texts, calls = [], []
+    for i, part in enumerate(content.parts or []):
+        if part.function_call:
+            fc = part.function_call
+            calls.append(ToolCall(fc.id or f"{fc.name}_{i}", fc.name, dict(fc.args or {})))
+        elif part.text and not part.thought:
+            texts.append(part.text)
+    finish = str(candidate.finish_reason or "")
+    stop = (
+        "tool_use"
+        if calls
+        else "max_tokens"
+        if "MAX_TOKENS" in finish
+        else "refusal"
+        if "SAFETY" in finish
+        else "end_turn"
+    )
+    return AssistantTurn("".join(texts), calls, stop, usage, raw=content)

@@ -1,0 +1,277 @@
+[
+  {
+    "id": "customers_count",
+    "difficulty": "easy",
+    "question": "How many customers are there?",
+    "gold_sql": "SELECT COUNT(*) AS customers FROM dim_customer",
+    "ordered": false,
+    "tags": [
+      "count"
+    ]
+  },
+  {
+    "id": "electronics_products",
+    "difficulty": "easy",
+    "question": "How many products are in the Electronics category?",
+    "gold_sql": "SELECT COUNT(*) FROM dim_product WHERE category = 'Electronics'",
+    "ordered": false,
+    "tags": [
+      "filter"
+    ]
+  },
+  {
+    "id": "revenue_2024",
+    "difficulty": "easy",
+    "question": "What was the total revenue in 2024?",
+    "gold_sql": "SELECT SUM(f.revenue) FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024",
+    "ordered": false,
+    "tags": [
+      "join",
+      "date"
+    ]
+  },
+  {
+    "id": "online_lines",
+    "difficulty": "easy",
+    "question": "How many sale lines were sold through the Online channel?",
+    "gold_sql": "SELECT COUNT(*) FROM fact_sales f JOIN dim_store s ON f.store_key = s.store_key WHERE s.channel = 'Online'",
+    "ordered": false,
+    "tags": [
+      "join",
+      "filter"
+    ]
+  },
+  {
+    "id": "customers_per_segment",
+    "difficulty": "easy",
+    "question": "How many customers are in each customer segment?",
+    "gold_sql": "SELECT segment, COUNT(*) FROM dim_customer GROUP BY segment",
+    "ordered": false,
+    "tags": [
+      "group"
+    ]
+  },
+  {
+    "id": "returns_per_reason",
+    "difficulty": "easy",
+    "question": "How many returns were there for each return reason?",
+    "gold_sql": "SELECT reason, COUNT(*) FROM fact_returns GROUP BY reason",
+    "ordered": false,
+    "tags": [
+      "group"
+    ]
+  },
+  {
+    "id": "revenue_by_category_2023",
+    "difficulty": "medium",
+    "question": "Show total revenue by product category in 2023, highest first.",
+    "gold_sql": "SELECT p.category, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2023 GROUP BY p.category ORDER BY revenue DESC",
+    "ordered": true,
+    "tags": [
+      "join",
+      "group",
+      "order"
+    ]
+  },
+  {
+    "id": "top_customer_country",
+    "difficulty": "medium",
+    "question": "Customers from which country generated the most revenue overall? Give the country and its revenue.",
+    "gold_sql": "SELECT c.country, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_customer c ON f.customer_key = c.customer_key GROUP BY c.country ORDER BY revenue DESC LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "join",
+      "group",
+      "top"
+    ]
+  },
+  {
+    "id": "monthly_revenue_2024",
+    "difficulty": "medium",
+    "question": "What was the revenue for each month of 2024? Show the month number and revenue, in month order.",
+    "gold_sql": "SELECT d.month, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024 GROUP BY d.month ORDER BY d.month",
+    "ordered": true,
+    "tags": [
+      "date",
+      "group"
+    ]
+  },
+  {
+    "id": "top5_products_qty",
+    "difficulty": "medium",
+    "question": "What are the top 5 products by total quantity sold (all time)? Show product name and quantity.",
+    "gold_sql": "SELECT p.product_name, SUM(f.quantity) AS qty FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.product_name ORDER BY qty DESC LIMIT 5",
+    "ordered": true,
+    "tags": [
+      "top",
+      "join"
+    ]
+  },
+  {
+    "id": "avg_discount_channel",
+    "difficulty": "medium",
+    "question": "What is the average discount percentage per sales channel? Express it as a fraction like the discount_pct column.",
+    "gold_sql": "SELECT s.channel, AVG(f.discount_pct) FROM fact_sales f JOIN dim_store s ON f.store_key = s.store_key GROUP BY s.channel",
+    "ordered": false,
+    "tags": [
+      "join",
+      "group"
+    ]
+  },
+  {
+    "id": "profit_by_region_2024",
+    "difficulty": "medium",
+    "question": "What was the profit (revenue minus cost) per store region in 2024?",
+    "gold_sql": "SELECT s.region, SUM(f.revenue - f.cost) AS profit FROM fact_sales f JOIN dim_store s ON f.store_key = s.store_key JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024 GROUP BY s.region",
+    "ordered": false,
+    "tags": [
+      "join",
+      "date",
+      "metric"
+    ]
+  },
+  {
+    "id": "top_store_q4_2024",
+    "difficulty": "medium",
+    "question": "Which store had the highest revenue in Q4 2024? Give the store name and revenue.",
+    "gold_sql": "SELECT s.store_name, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_store s ON f.store_key = s.store_key JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024 AND d.quarter = 4 GROUP BY s.store_name ORDER BY revenue DESC LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "join",
+      "date",
+      "top"
+    ]
+  },
+  {
+    "id": "weekend_share_2024",
+    "difficulty": "medium",
+    "question": "What percentage of 2024 revenue was made on weekends (Saturday and Sunday)?",
+    "gold_sql": "SELECT 100.0 * SUM(CASE WHEN d.is_weekend THEN f.revenue ELSE 0 END) / SUM(f.revenue) FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024",
+    "ordered": false,
+    "tags": [
+      "date",
+      "ratio"
+    ]
+  },
+  {
+    "id": "customers_with_returns",
+    "difficulty": "medium",
+    "question": "How many distinct customers returned at least one item?",
+    "gold_sql": "SELECT COUNT(DISTINCT f.customer_key) FROM fact_returns r JOIN fact_sales f ON r.sales_key = f.sales_key",
+    "ordered": false,
+    "tags": [
+      "join",
+      "distinct"
+    ]
+  },
+  {
+    "id": "refund_pct_by_category",
+    "difficulty": "hard",
+    "question": "For each product category, what percentage of its revenue was refunded (total refund amount divided by total revenue, times 100)?",
+    "gold_sql": "WITH rev AS (SELECT p.category, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.category), ref AS (SELECT p.category, SUM(r.refund_amount) AS refunds FROM fact_returns r JOIN fact_sales f ON r.sales_key = f.sales_key JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.category) SELECT rev.category, 100.0 * ref.refunds / rev.revenue AS refund_pct FROM rev JOIN ref ON rev.category = ref.category",
+    "ordered": false,
+    "tags": [
+      "cte",
+      "ratio",
+      "fan-out trap"
+    ]
+  },
+  {
+    "id": "yoy_growth_by_category",
+    "difficulty": "hard",
+    "question": "What was the year-over-year revenue growth percentage from 2023 to 2024 for each product category?",
+    "gold_sql": "SELECT p.category, 100.0 * (SUM(CASE WHEN d.year = 2024 THEN f.revenue END) - SUM(CASE WHEN d.year = 2023 THEN f.revenue END)) / SUM(CASE WHEN d.year = 2023 THEN f.revenue END) AS growth_pct FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN dim_date d ON f.date_key = d.date_key GROUP BY p.category",
+    "ordered": false,
+    "tags": [
+      "pivot",
+      "ratio",
+      "date"
+    ]
+  },
+  {
+    "id": "top3_israel_customers",
+    "difficulty": "hard",
+    "question": "Who are the top 3 customers from Israel by revenue? Show customer key, customer name and revenue.",
+    "gold_sql": "SELECT c.customer_key, c.customer_name, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_customer c ON f.customer_key = c.customer_key WHERE c.country = 'Israel' GROUP BY c.customer_key, c.customer_name ORDER BY revenue DESC LIMIT 3",
+    "ordered": true,
+    "tags": [
+      "top",
+      "join",
+      "non-unique names"
+    ]
+  },
+  {
+    "id": "books_lapsed_customers",
+    "difficulty": "hard",
+    "question": "How many customers bought something from the Books category in 2023 but bought nothing from Books in 2024?",
+    "gold_sql": "SELECT COUNT(*) FROM (SELECT f.customer_key FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN dim_date d ON f.date_key = d.date_key WHERE p.category = 'Books' AND d.year = 2023 EXCEPT SELECT f.customer_key FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN dim_date d ON f.date_key = d.date_key WHERE p.category = 'Books' AND d.year = 2024)",
+    "ordered": false,
+    "tags": [
+      "set logic",
+      "anti-join"
+    ]
+  },
+  {
+    "id": "avg_rev_per_customer_segment",
+    "difficulty": "hard",
+    "question": "For each customer segment, what is the average total revenue per customer, counting only customers who bought something?",
+    "gold_sql": "SELECT c.segment, AVG(t.revenue) FROM (SELECT customer_key, SUM(revenue) AS revenue FROM fact_sales GROUP BY customer_key) t JOIN dim_customer c ON t.customer_key = c.customer_key GROUP BY c.segment",
+    "ordered": false,
+    "tags": [
+      "two-level aggregation"
+    ]
+  },
+  {
+    "id": "best_electronics_month_2024",
+    "difficulty": "hard",
+    "question": "In which month of 2024 did the Electronics category have its highest revenue? Give the month name.",
+    "gold_sql": "SELECT d.month_name FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024 AND p.category = 'Electronics' GROUP BY d.month_name ORDER BY SUM(f.revenue) DESC LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "top",
+      "date"
+    ]
+  },
+  {
+    "id": "enterprise_share_2024",
+    "difficulty": "hard",
+    "question": "What percentage of 2024 revenue came from Enterprise customers?",
+    "gold_sql": "SELECT 100.0 * SUM(CASE WHEN c.segment = 'Enterprise' THEN f.revenue ELSE 0 END) / SUM(f.revenue) FROM fact_sales f JOIN dim_customer c ON f.customer_key = c.customer_key JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024",
+    "ordered": false,
+    "tags": [
+      "ratio"
+    ]
+  },
+  {
+    "id": "cumulative_revenue_2023",
+    "difficulty": "hard",
+    "question": "Show the cumulative (running total) revenue by month for 2023: month number and running total, in month order.",
+    "gold_sql": "SELECT month, SUM(revenue) OVER (ORDER BY month) AS running_total FROM (SELECT d.month, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2023 GROUP BY d.month) ORDER BY month",
+    "ordered": true,
+    "tags": [
+      "window"
+    ]
+  },
+  {
+    "id": "cross_country_buyers",
+    "difficulty": "hard",
+    "question": "How many distinct customers bought at least once from a store located in a different country than the customer's own country?",
+    "gold_sql": "SELECT COUNT(DISTINCT f.customer_key) FROM fact_sales f JOIN dim_customer c ON f.customer_key = c.customer_key JOIN dim_store s ON f.store_key = s.store_key WHERE c.country <> s.country",
+    "ordered": false,
+    "tags": [
+      "join",
+      "role-playing comparison"
+    ]
+  },
+  {
+    "id": "most_returned_subcategory",
+    "difficulty": "hard",
+    "question": "Which product subcategory has the highest number of units returned? Give the subcategory and the units returned.",
+    "gold_sql": "SELECT p.subcategory, SUM(r.quantity_returned) AS units FROM fact_returns r JOIN fact_sales f ON r.sales_key = f.sales_key JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.subcategory ORDER BY units DESC LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "join",
+      "top"
+    ]
+  }
+]
