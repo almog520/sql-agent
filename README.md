@@ -1,0 +1,128 @@
+# sql-agent
+
+**An LLM agent that answers plain-language questions over a data warehouse by writing, running
+and checking its own SQL.**
+
+> "Which store had the highest revenue in Q4 2024?" → the agent reads the schema, writes SQL,
+> runs it on a read-only connection, checks the result, fixes its own mistakes, and answers:
+> *"Austin Store, with $403,245.42."*
+
+Built from scratch (no agent framework) to show the core ideas behind GenAI agents: **tool use,
+the agent loop, schema grounding, guardrails, self-correction and evals**.
+
+[![ci](https://github.com/almog520/sql-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/almog520/sql-agent/actions/workflows/ci.yml)
+
+## What it does
+
+- Answers business questions over a retail **star schema** (DuckDB: `fact_sales`,
+  `fact_returns`, `dim_date`, `dim_customer`, `dim_product`, `dim_store`; 20k sale lines).
+- Runs a **tool-calling agent loop**: `run_sql`, `describe_table`, `final_answer` (plus
+  `list_tables` in discovery mode), with a step budget.
+- **Only reads**: every query passes an AST validator *and* runs on a read-only connection with
+  row and time limits.
+- **Self-corrects**: database errors and suspicious results go back to the model, which retries.
+- **Is measured**: 25-question eval set with gold SQL, scored by execution accuracy, with a
+  one-shot baseline for comparison.
+- **Provider-neutral**: Gemini (free tier) or Claude, behind one small interface.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[User question] --> A
+    subgraph loop["Agent loop: agent.py"]
+        A[SQLAgent] -->|system prompt + schema + history + tool specs| L[LLM adapter<br/>Gemini / Claude]
+        L -->|tool calls| X[ToolExecutor - tools.py]
+        X -->|tool results / errors| A
+    end
+    S[schema.py<br/>live schema context] --> A
+    X --> V[safety.py<br/>sqlglot AST checks]
+    V -->|single read-only SELECT| D[(DuckDB warehouse<br/>read-only, no external access<br/>row cap + timeout)]
+    D --> X
+    A -->|final_answer accepted| R[Answer + SQL + rows]
+    E[evals.py + cases.json] -.runs.-> A
+    E -.compares results with gold SQL.-> D
+```
+
+One loop iteration: the LLM sees the question, the schema and everything so far → returns tool
+calls → we validate and execute them → results (or errors) are appended to the history → repeat
+until `final_answer` passes validation or the step budget runs out.
+
+| Module | Responsibility |
+|---|---|
+| `warehouse.py` | Builds the deterministic star schema (seed 42), opens read-only connections |
+| `schema.py` | Generates compact schema text: types, PK/FK joins, business descriptions, sample values |
+| `safety.py` | Validates SQL by parsing it: one statement, query only, allow-listed tables, no file functions |
+| `tools.py` | Tool definitions (JSON schema) and their execution with row cap + timeout |
+| `agent.py` | The agent loop and the one-shot baseline |
+| `llm/` | `base.py` neutral types; `gemini_llm.py`, `anthropic_llm.py` adapters; `fake.py` for tests |
+| `evals.py` | Runs `evals/cases.json`, scores execution accuracy, writes reports |
+
+## How to run
+
+```bash
+git clone https://github.com/almog520/sql-agent && cd sql-agent
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+sql-agent build-warehouse        # ~1 s, creates data/warehouse.duckdb
+sql-agent schema                 # what the LLM sees
+
+cp .env.example .env             # add GEMINI_API_KEY (free: https://aistudio.google.com/apikey)
+sql-agent ask "Which store had the highest revenue in Q4 2024?" -v
+sql-agent ask "..." --provider claude          # needs ANTHROPIC_API_KEY (paid)
+
+sql-agent eval                                 # full eval → evals/results/
+sql-agent eval --mode oneshot                  # baseline: one LLM call, no tools, no retries
+sql-agent eval --schema-mode tools             # schema discovered via tools, not in prompt
+
+pytest -q                                      # 98 offline tests, no API key needed
+```
+
+Or without a local setup: add the key as a repository secret (`GEMINI_API_KEY`) and run
+**Actions → eval → Run workflow**. The report appears in the job summary and is committed to
+`evals/results/`.
+
+## Eval results
+
+Test set: 25 questions (6 easy, 9 medium, 10 hard: joins, date logic, ratios, CTEs, window
+functions, set logic, a join fan-out trap). Metric: **execution accuracy**, i.e. the agent's
+result must match the gold SQL's result (order-insensitive unless the question asks for an
+order; extra columns allowed).
+
+| Run | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
+|---|---|---|---|---|---|---|---|
+| _pending first run: needs an API key, see "How to run"_ | | | | | | | |
+
+Per-case reports: [`evals/results/`](evals/results/).
+
+## Design trade-offs (talking points)
+
+| Decision | Why | Cost / alternative |
+|---|---|---|
+| **Own ~100-line agent loop**, no LangChain/LangGraph | Every step is visible and testable; nothing hidden to explain | Hosted agents (e.g. Claude Managed Agents) or frameworks add memory, tracing and deployment for free; I'd use them in production |
+| **Schema in the prompt** (default) vs **discovered via tools** | Small warehouse (~800 tokens): full context is reliable and cheap | Doesn't scale to 500 tables → tool lookup or retrieval (embeddings over table descriptions); both modes exist and can be compared in evals |
+| **AST validation (sqlglot) + read-only connection + limits** | Defense in depth; an AST knows *what* the statement is, a regex only sees text | Some valid-but-exotic SQL is rejected (e.g. table functions); acceptable for analytics |
+| **Errors returned to the model, not raised** | Enables self-correction; measurable as "errors → recovered" | More steps = more tokens and latency; bounded by `max_steps` |
+| **`final_answer` tool re-runs the SQL** | The answer is always backed by a query that runs; evals score that SQL | One extra query per question |
+| **Execution accuracy** metric | Objective, cheap, standard for text-to-SQL | Doesn't grade the wording of the text answer (an LLM-as-judge could) |
+| **Synthetic, seeded data** | Stable gold answers; anyone can rebuild it in 1 s | Less messy than real data (no NULLs or duplicate keys); next step is a real warehouse copy |
+| **Provider-neutral adapters**, raw turn replayed unchanged | Compare models on identical logic; keeps provider-specific hidden state (thinking blocks, thought signatures) intact | Small adapter per provider |
+| **Gemini free tier by default** | Free to iterate; throttled + retried for free-tier rate limits | Claude is supported for comparison (paid) |
+| **Offline tests with a scripted fake LLM** | CI is free, fast, deterministic; tests the loop, safety and the eval itself | Real-model quality is only measured by the eval workflow |
+
+## What I'd do next
+
+1. Error analysis on failed eval cases → fix the biggest category → re-run (keep an iteration log here).
+2. Schema retrieval for large warehouses; ablation vs full schema.
+3. Point it at a SQL Server warehouse through a read-only login (`db_datareader`), using the same validator with the `tsql` dialect.
+4. Small UI (Streamlit) showing the trace: SQL tried, errors, fixes.
+
+## Learning notes
+
+Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](docs/lessons/):
+[tool use & the loop](docs/lessons/01-tool-use-and-agent-loop.md) ·
+[schema context](docs/lessons/02-schema-context.md) ·
+[safety](docs/lessons/03-sql-safety.md) ·
+[self-correction](docs/lessons/04-self-correction.md) ·
+[evals](docs/lessons/05-evals.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
