@@ -1,0 +1,79 @@
+name: eval
+
+# Manual only: Actions tab → "eval" → "Run workflow".
+# Needs the repository secret GEMINI_API_KEY (free tier) or ANTHROPIC_API_KEY (paid).
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "gemini (free tier) or claude (paid)"
+        type: choice
+        options: [gemini, claude]
+        default: gemini
+      model:
+        description: "Model override (empty = provider default)"
+        required: false
+        default: ""
+      mode:
+        description: "agent loop or one-shot baseline"
+        type: choice
+        options: [agent, oneshot]
+        default: agent
+      schema_mode:
+        description: "schema in prompt, or discovered with tools"
+        type: choice
+        options: [prompt, tools]
+        default: prompt
+      limit:
+        description: "Only the first N cases (empty = all)"
+        required: false
+        default: ""
+      commit_results:
+        description: "Commit the report to evals/results on this branch"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: sql-agent build-warehouse
+      - name: Run eval
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          MODEL: ${{ inputs.model }}
+          MODE: ${{ inputs.mode }}
+          SCHEMA_MODE: ${{ inputs.schema_mode }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          args=(--provider "$PROVIDER" --mode "$MODE" --schema-mode "$SCHEMA_MODE")
+          [ -n "$MODEL" ] && args+=(--model "$MODEL")
+          [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          sql-agent eval "${args[@]}"
+      - name: Job summary
+        run: cat "$(ls -t evals/results/*.md | head -1)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: evals/results/
+      - name: Commit results
+        if: ${{ inputs.commit_results }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add evals/results
+          git diff --cached --quiet || git commit -m "Update eval results (${{ inputs.provider }}, ${{ inputs.mode }})"
+          git push
