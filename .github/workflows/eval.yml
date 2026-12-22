@@ -39,7 +39,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120  # free-tier 503s make each question slow
     env:
       PYTHONUNBUFFERED: "1"  # show progress lines live in the Actions log
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

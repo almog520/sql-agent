@@ -14,8 +14,9 @@ from google.genai import types
 from .base import AssistantTurn, Message, ToolCall, ToolResults, ToolSpec, Usage, UserMessage
 
 # Google retires model versions regularly (gemini-2.5-flash was retired in late 2026).
+# flash-lite: the newer Flash models had no free quota left on our key (Dec 2026).
 # Override with GEMINI_MODEL; `sql-agent models` lists the models your key can use.
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.1-flash-lite"
 MAX_RETRIES = 4
 MAX_WAIT_S = 65
 REQUEST_TIMEOUT_S = 120
