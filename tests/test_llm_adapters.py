@@ -55,3 +55,17 @@ def test_gemini_translation_round_trip():
     assert turn.stop_reason == "tool_use"
     assert turn.tool_calls[0].args == {"sql": "SELECT 1"}
     assert turn.usage.input_tokens == 10
+
+
+def test_list_models_keeps_only_generate_content_models(monkeypatch):
+    models = [
+        SimpleNamespace(name="models/gemini-3.8-flash", supported_actions=["generateContent"]),
+        SimpleNamespace(name="models/text-embedding-005", supported_actions=["embedContent"]),
+    ]
+
+    class FakeClient:
+        def __init__(self, api_key):
+            self.models = SimpleNamespace(list=lambda: models)
+
+    monkeypatch.setattr(gemini_llm.genai, "Client", FakeClient)
+    assert gemini_llm.list_models("k") == ["gemini-3.8-flash"]

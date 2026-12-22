@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("build-warehouse", help="create the synthetic star-schema warehouse")
     sub.add_parser("schema", help="print the schema context the LLM sees")
+    sub.add_parser("models", help="list the Gemini models your GEMINI_API_KEY can use")
 
     ask = sub.add_parser("ask", help="answer one question")
     ask.add_argument("question")
@@ -48,6 +49,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "build-warehouse":
         path = warehouse.build(args.db)
         print(f"Built {path}")
+        return 0
+
+    if args.cmd == "models":
+        from .llm.gemini_llm import list_models
+
+        print("\n".join(list_models()))
         return 0
 
     try:
@@ -101,6 +108,9 @@ def main(argv: list[str] | None = None) -> int:
         json_path, md_path = evals.write_report(summary)
         print(f"\nAccuracy: {summary['accuracy']}%  ({summary['accuracy_by_difficulty']})")
         print(f"Report: {md_path}  details: {json_path}")
+        if all(r["status"] == "error" for r in summary["results"]):
+            print("error: every case failed with an API error (see the report)", file=sys.stderr)
+            return 1
         return 0
     return 1
 
