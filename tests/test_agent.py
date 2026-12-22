@@ -123,3 +123,9 @@ def test_one_shot_baseline(con):
 def test_extract_sql():
     assert extract_sql("Here:\n```sql\nSELECT 1\n```") == "SELECT 1"
     assert extract_sql("SELECT 2") == "SELECT 2"
+
+
+def test_wall_clock_budget(con):
+    llm = ScriptedLLM([call("run_sql", sql="SELECT 1") for _ in range(5)])
+    res = SQLAgent(llm, con, max_seconds=0).ask("q")
+    assert res.status == "timeout" and res.steps == 0

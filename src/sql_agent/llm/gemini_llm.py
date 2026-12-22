@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import re
+import sys
 import time
 
 from google import genai
@@ -14,7 +16,35 @@ from .base import AssistantTurn, Message, ToolCall, ToolResults, ToolSpec, Usage
 # Google retires model versions regularly (gemini-2.5-flash was retired in late 2026).
 # Override with GEMINI_MODEL; `sql-agent models` lists the models your key can use.
 DEFAULT_MODEL = "gemini-3.8-flash"
-MAX_RETRIES = 5
+MAX_RETRIES = 4
+MAX_WAIT_S = 65
+
+
+class QuotaExhausted(RuntimeError):
+    """The free quota is used up or zero for this model: retrying cannot help."""
+
+
+def retry_wait(e: genai_errors.APIError, attempt: int) -> float | None:
+    """Seconds to wait before retrying `e`, or None to give up now.
+
+    Retry: 429 per-minute rate limits (honoring the server's retryDelay) and 5xx overloads.
+    Give up: any other 4xx, the last attempt, and quotas that won't refill within a minute
+    (a per-day quota, or `limit: 0` = this model has no free quota on your key).
+    """
+    if attempt >= MAX_RETRIES:
+        return None
+    if e.code == 429:
+        msg = e.message or ""
+        if "limit: 0" in msg or "PerDay" in msg or "per day" in msg.lower():
+            raise QuotaExhausted(
+                f"Gemini quota exhausted for this model: {msg[:300]} "
+                "Try another model (`sql-agent models`) or wait for the daily reset."
+            ) from e
+        m = re.search(r"'retryDelay': '(\d+(?:\.\d+)?)s'", str(e.details))
+        return min(MAX_WAIT_S, float(m.group(1)) + 1 if m else 10 * 2**attempt)
+    if (e.code or 0) >= 500:
+        return min(MAX_WAIT_S, 5 * 2**attempt)
+    return None
 
 
 class GeminiLLM:
@@ -62,10 +92,16 @@ class GeminiLLM:
                 )
                 return _from_response(response)
             except genai_errors.APIError as e:
-                # 429 = free-tier rate limit, 5xx = overloaded: wait and retry.
-                if attempt == MAX_RETRIES or (e.code != 429 and (e.code or 0) < 500):
+                wait = retry_wait(e, attempt)
+                if wait is None:
                     raise
-                time.sleep(min(60, 5 * 2**attempt))
+                print(
+                    f"  gemini {e.code} {e.status}: retry {attempt + 1}/{MAX_RETRIES} in "
+                    f"{wait:.0f}s ({(e.message or '')[:120]})",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(wait)
         raise RuntimeError("unreachable")
 
     def _throttle(self) -> None:
