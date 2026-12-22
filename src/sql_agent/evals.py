@@ -114,7 +114,7 @@ def score_case(case: Case, res: AgentResult, con: duckdb.DuckDBPyConnection) -> 
     gold = con.execute(case.gold_sql).fetchall()
     correct, note = False, ""
     if res.result is None or res.result.error:
-        note = (res.result.error if res.result else res.answer)[:300]
+        note = (res.result.error if res.result else res.answer)[:600]
     elif res.result.truncated:
         note = "result truncated"
     else:
@@ -158,7 +158,7 @@ def run_eval(
         rows.append(cr)
         progress(
             f"[{i}/{len(cases)}] {'PASS' if cr.correct else 'FAIL'} {case.id} "
-            f"(steps={cr.steps}, sql_errors={cr.sql_errors}, {cr.seconds}s) {cr.note[:100]}"
+            f"(steps={cr.steps}, sql_errors={cr.sql_errors}, {cr.seconds}s) {cr.note[:400]}"
         )
         # Two API failures in a row (quota, auth, bad model): the rest would fail the same way.
         if len(rows) >= 2 and all(r.status == "error" for r in rows[-2:]):
