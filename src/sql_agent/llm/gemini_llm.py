@@ -18,6 +18,7 @@ from .base import AssistantTurn, Message, ToolCall, ToolResults, ToolSpec, Usage
 DEFAULT_MODEL = "gemini-3.8-flash"
 MAX_RETRIES = 4
 MAX_WAIT_S = 65
+REQUEST_TIMEOUT_S = 120
 
 
 class QuotaExhausted(RuntimeError):
@@ -56,7 +57,10 @@ class GeminiLLM:
             )
         self.model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
         self.name = f"gemini:{self.model}"
-        self.client = genai.Client(api_key=key)
+        # Without a timeout a stuck HTTP request can hang the whole run (timeout is in ms).
+        self.client = genai.Client(
+            api_key=key, http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_S * 1000)
+        )
         self.min_interval = float(os.environ.get("GEMINI_MIN_INTERVAL_S", "6"))  # ~10 req/min
         self._last_call = 0.0
 
