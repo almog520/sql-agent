@@ -1,0 +1,54 @@
+{
+  "model": "gemini:gemini-2.5-flash",
+  "mode": "agent",
+  "schema_mode": "prompt",
+  "date": "2026-12-22",
+  "cases": 2,
+  "accuracy": 0.0,
+  "accuracy_by_difficulty": {
+    "easy": 0.0,
+    "medium": null,
+    "hard": null
+  },
+  "avg_steps": 0.0,
+  "avg_tool_calls": 0.0,
+  "cases_with_sql_errors": 0,
+  "recovered_after_error": 0,
+  "total_input_tokens": 0,
+  "total_output_tokens": 0,
+  "avg_seconds": 3.06,
+  "results": [
+    {
+      "id": "customers_count",
+      "difficulty": "easy",
+      "question": "How many customers are there?",
+      "correct": false,
+      "status": "error",
+      "steps": 0,
+      "tool_calls": 0,
+      "sql_errors": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "seconds": 0.21,
+      "sql": null,
+      "answer": "ClientError: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}",
+      "note": "ClientError: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio"
+    },
+    {
+      "id": "electronics_products",
+      "difficulty": "easy",
+      "question": "How many products are in the Electronics category?",
+      "correct": false,
+      "status": "error",
+      "steps": 0,
+      "tool_calls": 0,
+      "sql_errors": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "seconds": 5.92,
+      "sql": null,
+      "answer": "ClientError: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}",
+      "note": "ClientError: 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio"
+    }
+  ]
+}
