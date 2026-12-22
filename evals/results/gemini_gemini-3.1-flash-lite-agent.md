@@ -6,8 +6,8 @@
 | Easy / medium / hard | 100.0% / – / – |
 | Avg LLM steps / tool calls | 2.0 / 2.0 |
 | Cases with a SQL error → recovered | 0 → 0 |
-| Tokens in / out (total) | 6,468 / 134 |
-| Avg seconds per question | 104.44 |
+| Tokens in / out (total) | 6,467 / 131 |
+| Avg seconds per question | 10.24 |
 
 | Case | Difficulty | Result | Steps | SQL errors | Note |
 |---|---|---|---|---|---|
