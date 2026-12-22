@@ -31,12 +31,18 @@ tool → Accepted.
 The eval report counts this: **"Cases with a SQL error → recovered"**. It's a direct measure of
 what self-correction is worth, and the one-shot baseline (no loop) can't recover at all.
 
-## A classic soft error: join fan-out
+## Classic soft errors: dropped rows and fan-out
 
-`refund_pct_by_category` in the eval set is a trap: if you join `fact_returns` to `fact_sales`
-and then `SUM(revenue)`, sales without returns disappear and the revenue is wrong. The correct
-way is to aggregate revenue and refunds separately (two CTEs) and then join. In SQL Server
-you'd have seen the same bug inflate totals after a one-to-many join.
+`refund_pct_by_category` checks one of them. If you `INNER JOIN fact_returns` to `fact_sales`
+and then `SUM(revenue)`, sales without a return drop out and the revenue is too small. Two
+correct ways: `LEFT JOIN` the returns (what Gemini did in our first eval run, correct here
+because each sale has at most one return), or aggregate revenue and refunds separately and
+join the two results.
+
+The related trap is **fan-out**: when one row on the left matches *many* rows on the right
+(e.g. a sale with several return rows), every left-side value is repeated and sums are
+inflated. Our data has no such one-to-many path from the facts, so the current eval set
+doesn't test fan-out. That's a good case to add.
 
 ## Interview soundbite
 
