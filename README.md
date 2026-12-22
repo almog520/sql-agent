@@ -87,13 +87,27 @@ Or without a local setup: add the key as a repository secret (`GEMINI_API_KEY`) 
 ## Eval results
 
 Test set: 25 questions (6 easy, 9 medium, 10 hard: joins, date logic, ratios, CTEs, window
-functions, set logic, a join fan-out trap). Metric: **execution accuracy**, i.e. the agent's
+functions, set logic, a dropped-rows join trap). Metric: **execution accuracy**, i.e. the agent's
 result must match the gold SQL's result (order-insensitive unless the question asks for an
 order; extra columns allowed).
 
 | Run | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
 |---|---|---|---|---|---|---|---|
-| _pending first run: needs an API key, see "How to run"_ | | | | | | | |
+| Agent · `gemini-3.1-flash-lite` (free tier) · schema in prompt · 2026-12-22 | **100%** (25/25) | 100% | 100% | 100% | 2.16 | 0 → 0 | 92.9k / 6.2k |
+| One-shot baseline · same model | _next run_ | | | | 1 | n/a | |
+
+**How to read this honestly:** 100% means *this test set is too easy for this model*, not
+that the agent is perfect. The schema is clean and fully documented, the questions are
+unambiguous, and the model never hit a SQL error, so self-correction was never needed. A
+saturated eval can't tell you which change is better, so the next step is a harder v2 set
+(ambiguous wording, messier data, fan-out joins, questions that can't be answered) and the
+one-shot baseline, to measure what the loop itself adds.
+
+Getting a working run took a few iterations on the free tier, and they make good stories:
+`gemini-2.5-flash` had been retired (404); the newest Flash models were overloaded (503) or out
+of free quota (429); retries were silent and output was buffered, so a run looked frozen.
+Fixes: model listing in the job log, logged retries that honor `retryDelay`, fail-fast on
+exhausted quotas, a 2-minute request timeout and a 5-minute budget per question.
 
 Per-case reports: [`evals/results/`](evals/results/).
 

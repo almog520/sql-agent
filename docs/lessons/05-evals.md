@@ -19,7 +19,7 @@ Comparison rules in `src/sql_agent/evals.py::results_match`:
 ## The test set (`evals/cases.json`)
 
 25 questions: 6 easy (one table, a count), 9 medium (joins, group by, dates), 10 hard (ratios,
-CTEs, window functions, set logic, the fan-out trap). Each has a gold SQL. The tests check that
+CTEs, window functions, set logic, a dropped-rows join trap). Each has a gold SQL. The tests check that
 every gold SQL passes the safety validator, runs, returns rows, and scores 100% when submitted
 through the agent, so **the eval itself is tested**.
 

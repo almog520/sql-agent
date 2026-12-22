@@ -6,17 +6,21 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
 | # | Milestone | Concept taught | Done when | Status |
 |---|---|---|---|---|
 | M0 | Repo setup: CLAUDE.md, plan, packaging, CI | Project hygiene | `pytest` runs in CI | ✅ |
-| M1 | Synthetic star-schema warehouse in DuckDB | (data modelling you already know) | `sql-agent build-warehouse` creates 5 tables | ✅ |
+| M1 | Synthetic star-schema warehouse in DuckDB | (data modelling you already know) | `sql-agent build-warehouse` creates 6 tables | ✅ |
 | M2 | Schema context | Schema context / grounding | `sql-agent schema` prints compact schema with descriptions, joins, sample values | ✅ |
 | M3 | SQL safety layer | Guardrails, defense in depth | Writes, DDL, multi-statements, file access and unknown tables are rejected (tests) | ✅ |
-| M4 | Tools + agent loop, provider-neutral LLM layer | Tool use, the agent loop | Loop test with a scripted fake LLM passes; `sql-agent ask` works with a real key | ✅ code / ⏳ real-model run needs key |
+| M4 | Tools + agent loop, provider-neutral LLM layer | Tool use, the agent loop | Loop test with a scripted fake LLM passes; `sql-agent ask` works with a real key | ✅ (real run: Gemini flash-lite) |
 | M5 | Self-correction | Feedback from errors and checks | Fake-LLM test: bad SQL → error → fixed SQL → answer | ✅ |
-| M6 | Evals: test set + scorer + one-shot baseline | Evals, execution accuracy, ablations | 25 cases, gold SQL verified by tests; report written to `evals/results/` | ✅ code / ⏳ real numbers need key |
-| M7 | README for interviews | Communicating trade-offs | Diagram, how to run, eval table, trade-offs | ✅ (eval table filled after first real run) |
+| M6 | Evals: test set + scorer + one-shot baseline | Evals, execution accuracy, ablations | 25 cases, gold SQL verified by tests; report written to `evals/results/` | ✅ 25/25 on gemini-3.1-flash-lite (eval saturated) |
+| M7 | README for interviews | Communicating trade-offs | Diagram, how to run, eval table, trade-offs | ✅ |
 
 ## Next steps (after the first real eval run)
 
-1. **Run evals for real** (needs `GEMINI_API_KEY` as a GitHub secret → Actions → *eval* → Run).
+1. ~~Run evals for real~~ Done 2026-12-22: 25/25 on `gemini-3.1-flash-lite`. The set is
+   **saturated**, so it can no longer tell good changes from bad ones.
+1b. **Run the one-shot baseline** (`mode: oneshot`) to measure what the loop adds.
+1c. **Eval v2**: harder cases (ambiguous wording, fan-out joins, unanswerable questions,
+   NULLs and duplicates in the data) until the agent scores well below 100%.
 2. **Error analysis**: read the failed cases, group them (wrong join, wrong filter, ambiguity…),
    fix the biggest group (prompt, schema descriptions, or a new tool), re-run. Record each change
    and its score in the README — this "iteration log" is the strongest interview story.

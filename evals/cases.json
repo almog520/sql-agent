@@ -173,7 +173,7 @@
     "tags": [
       "cte",
       "ratio",
-      "fan-out trap"
+      "dropped-rows trap"
     ]
   },
   {
