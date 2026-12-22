@@ -22,6 +22,7 @@ from .llm.base import LLM, AssistantTurn, Message, ToolResults, Usage, UserMessa
 from .tools import TOOL_SPECS, QueryResult, ToolExecutor, run_query
 
 DEFAULT_MAX_STEPS = 10
+DEFAULT_MAX_SECONDS = 300
 
 
 @dataclass
@@ -33,7 +34,7 @@ class TraceEvent:
 @dataclass
 class AgentResult:
     question: str
-    status: str  # ok | no_final_answer | max_steps | refusal | error
+    status: str  # ok | no_final_answer | max_steps | timeout | refusal | error
     answer: str = ""
     sql: str | None = None
     result: QueryResult | None = None
@@ -52,11 +53,13 @@ class SQLAgent:
         con: duckdb.DuckDBPyConnection,
         *,
         max_steps: int = DEFAULT_MAX_STEPS,
+        max_seconds: float = DEFAULT_MAX_SECONDS,
         schema_mode: str = "prompt",
     ) -> None:
         if schema_mode not in ("prompt", "tools"):
             raise ValueError("schema_mode must be 'prompt' or 'tools'")
         self.llm, self.con, self.max_steps = llm, con, max_steps
+        self.max_seconds = max_seconds
         self.schema_mode = schema_mode
         if schema_mode == "prompt":
             section = prompts.SCHEMA_IN_PROMPT.format(schema=schema.schema_text(con))
@@ -77,6 +80,9 @@ class SQLAgent:
         history: list[Message] = [UserMessage(question)]
 
         for _ in range(self.max_steps):
+            if time.perf_counter() - start > self.max_seconds:
+                res.status = "timeout"  # wall-clock budget, on top of the step budget
+                break
             try:
                 turn: AssistantTurn = self.llm.chat(self.system, history, self.tools)
             except Exception as e:  # network/auth/quota errors: report, don't crash an eval run

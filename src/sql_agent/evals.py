@@ -150,15 +150,20 @@ def run_eval(
     progress=print,
 ) -> dict:
     agent = SQLAgent(llm, con, max_steps=max_steps, schema_mode=schema_mode)
-    rows = []
+    rows: list[CaseResult] = []
     for i, case in enumerate(cases, 1):
+        progress(f"[{i}/{len(cases)}] {case.id} ...")
         res = agent.ask(case.question) if mode == "agent" else one_shot(llm, con, case.question)
         cr = score_case(case, res, con)
         rows.append(cr)
         progress(
             f"[{i}/{len(cases)}] {'PASS' if cr.correct else 'FAIL'} {case.id} "
-            f"(steps={cr.steps}, sql_errors={cr.sql_errors}) {cr.note[:100]}"
+            f"(steps={cr.steps}, sql_errors={cr.sql_errors}, {cr.seconds}s) {cr.note[:100]}"
         )
+        # Two API failures in a row (quota, auth, bad model): the rest would fail the same way.
+        if len(rows) >= 2 and all(r.status == "error" for r in rows[-2:]):
+            progress("Stopping early: the last 2 cases failed with API errors (see notes).")
+            break
     return summarize(rows, llm.name, mode, schema_mode)
 
 

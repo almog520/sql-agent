@@ -69,3 +69,24 @@ def test_list_models_keeps_only_generate_content_models(monkeypatch):
 
     monkeypatch.setattr(gemini_llm.genai, "Client", FakeClient)
     assert gemini_llm.list_models("k") == ["gemini-3.8-flash"]
+
+
+def _err(code, message, retry=None):
+    from google.genai import errors
+
+    details = [{"retryDelay": f"{retry}s"}] if retry else []
+    body = {"error": {"code": code, "message": message, "status": "X", "details": details}}
+    return errors.ClientError(code, body) if code < 500 else errors.ServerError(code, body)
+
+
+def test_retry_rules():
+    import pytest
+
+    assert gemini_llm.retry_wait(_err(429, "per minute", retry=37), 0) == 38  # server's delay
+    assert gemini_llm.retry_wait(_err(503, "overloaded"), 1) == 10
+    assert gemini_llm.retry_wait(_err(404, "model not found"), 0) is None  # don't retry
+    assert gemini_llm.retry_wait(_err(429, "per minute"), gemini_llm.MAX_RETRIES) is None
+    with pytest.raises(gemini_llm.QuotaExhausted):  # no free quota: fail fast
+        gemini_llm.retry_wait(_err(429, "Quota exceeded, limit: 0"), 0)
+    with pytest.raises(gemini_llm.QuotaExhausted):
+        gemini_llm.retry_wait(_err(429, "GenerateRequestsPerDayPerProjectPerModel"), 0)

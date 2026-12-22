@@ -70,3 +70,15 @@ def test_summary_and_markdown(con):
     assert summary["accuracy"] == 50.0
     md = evals.to_markdown(summary)
     assert "Execution accuracy" in md and "✅" in md and "❌" in md
+
+
+def test_eval_stops_after_two_api_errors_in_a_row(con):
+    class BrokenLLM:
+        name = "broken"
+
+        def chat(self, *a):
+            raise RuntimeError("quota exhausted")
+
+    summary = evals.run_eval(BrokenLLM(), con, evals.load_cases(), progress=lambda *_: None)
+    assert summary["cases"] == 2
+    assert all(r["status"] == "error" for r in summary["results"])
