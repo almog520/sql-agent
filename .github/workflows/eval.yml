@@ -56,8 +56,9 @@ jobs:
         if: ${{ inputs.provider == 'gemini' }}
         continue-on-error: true
         run: |
+          sql-agent models | tee models.txt
           { echo "<details><summary>Gemini models available to this key</summary>"; echo
-            sql-agent models | sed 's/^/- /'; echo; echo "</details>"; } >> "$GITHUB_STEP_SUMMARY"
+            sed 's/^/- /' models.txt; echo; echo "</details>"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Run eval
         env:
           PROVIDER: ${{ inputs.provider }}
@@ -72,7 +73,9 @@ jobs:
           sql-agent eval "${args[@]}"
       - name: Job summary
         if: ${{ always() }}
-        run: cat "$(ls -t evals/results/*.md | head -1)" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          f=$(ls -t evals/results/*.md 2>/dev/null | head -1)
+          [ -n "$f" ] && cat "$f" | tee -a "$GITHUB_STEP_SUMMARY" || echo "No report was written."
       - uses: actions/upload-artifact@v4
         with:
           name: eval-results
