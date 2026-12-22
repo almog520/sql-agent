@@ -198,6 +198,10 @@ def write_report(summary: dict, out_dir: Path = RESULTS_DIR) -> tuple[Path, Path
     return json_path, md_path
 
 
+def _pct(v: float | None) -> str:
+    return "–" if v is None else f"{v}%"
+
+
 def to_markdown(s: dict) -> str:
     d = s["accuracy_by_difficulty"]
     lines = [
@@ -206,7 +210,9 @@ def to_markdown(s: dict) -> str:
         "| Metric | Value |",
         "|---|---|",
         f"| Execution accuracy | **{s['accuracy']}%** ({s['cases']} cases) |",
-        f"| Easy / medium / hard | {d['easy']}% / {d['medium']}% / {d['hard']}% |",
+        "| Easy / medium / hard | "
+        + " / ".join(_pct(d[k]) for k in ("easy", "medium", "hard"))
+        + " |",
         f"| Avg LLM steps / tool calls | {s['avg_steps']} / {s['avg_tool_calls']} |",
         f"| Cases with a SQL error → recovered | {s['cases_with_sql_errors']} → "
         f"{s['recovered_after_error']} |",

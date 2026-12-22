@@ -11,7 +11,9 @@ from google.genai import types
 
 from .base import AssistantTurn, Message, ToolCall, ToolResults, ToolSpec, Usage, UserMessage
 
-DEFAULT_MODEL = "gemini-2.5-flash"  # override with GEMINI_MODEL
+# Google retires model versions regularly (gemini-2.5-flash was retired in late 2026).
+# Override with GEMINI_MODEL; `sql-agent models` lists the models your key can use.
+DEFAULT_MODEL = "gemini-3.8-flash"
 MAX_RETRIES = 5
 
 
@@ -31,7 +33,9 @@ class GeminiLLM:
     def chat(self, system: str, history: list[Message], tools: list[ToolSpec]) -> AssistantTurn:
         config = types.GenerateContentConfig(
             system_instruction=system,
-            temperature=0.0,  # repeatable evals
+            # Gemini 3+ is tuned for its default temperature (1.0); lower values can make it
+            # loop or degrade, so we only set it when asked (GEMINI_TEMPERATURE).
+            temperature=_env_float("GEMINI_TEMPERATURE"),
             # We run the tools ourselves: this *is* the agent loop we want to own.
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             tools=[
@@ -70,6 +74,22 @@ class GeminiLLM:
         if wait > 0:
             time.sleep(wait)
         self._last_call = time.monotonic()
+
+
+def list_models(api_key: str | None = None) -> list[str]:
+    """Names of the models this key can call with generateContent."""
+    key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    client = genai.Client(api_key=key)
+    return sorted(
+        m.name.removeprefix("models/")
+        for m in client.models.list()
+        if not m.supported_actions or "generateContent" in m.supported_actions
+    )
+
+
+def _env_float(name: str) -> float | None:
+    value = os.environ.get(name)
+    return float(value) if value else None
 
 
 def _to_contents(history: list[Message]) -> list[types.Content]:

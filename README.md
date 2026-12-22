@@ -67,6 +67,7 @@ pip install -e ".[dev]"
 
 sql-agent build-warehouse        # ~1 s, creates data/warehouse.duckdb
 sql-agent schema                 # what the LLM sees
+sql-agent models                 # Gemini models your key can use (they get retired often)
 
 cp .env.example .env             # add GEMINI_API_KEY (free: https://aistudio.google.com/apikey)
 sql-agent ask "Which store had the highest revenue in Q4 2024?" -v
