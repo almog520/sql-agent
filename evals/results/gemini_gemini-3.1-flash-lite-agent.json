@@ -1,0 +1,54 @@
+{
+  "model": "gemini:gemini-3.1-flash-lite",
+  "mode": "agent",
+  "schema_mode": "prompt",
+  "date": "2026-12-22",
+  "cases": 2,
+  "accuracy": 100.0,
+  "accuracy_by_difficulty": {
+    "easy": 100.0,
+    "medium": null,
+    "hard": null
+  },
+  "avg_steps": 2.0,
+  "avg_tool_calls": 2.0,
+  "cases_with_sql_errors": 0,
+  "recovered_after_error": 0,
+  "total_input_tokens": 6468,
+  "total_output_tokens": 134,
+  "avg_seconds": 104.44,
+  "results": [
+    {
+      "id": "customers_count",
+      "difficulty": "easy",
+      "question": "How many customers are there?",
+      "correct": true,
+      "status": "ok",
+      "steps": 2,
+      "tool_calls": 2,
+      "sql_errors": 0,
+      "input_tokens": 3229,
+      "output_tokens": 62,
+      "seconds": 151.07,
+      "sql": "SELECT COUNT(*) FROM dim_customer;",
+      "answer": "There are 500 customers in the database.",
+      "note": ""
+    },
+    {
+      "id": "electronics_products",
+      "difficulty": "easy",
+      "question": "How many products are in the Electronics category?",
+      "correct": true,
+      "status": "ok",
+      "steps": 2,
+      "tool_calls": 2,
+      "sql_errors": 0,
+      "input_tokens": 3239,
+      "output_tokens": 72,
+      "seconds": 57.82,
+      "sql": "SELECT count(*) FROM dim_product WHERE category = 'Electronics'",
+      "answer": "There are 20 products in the Electronics category.",
+      "note": ""
+    }
+  ]
+}
