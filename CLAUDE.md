@@ -37,6 +37,7 @@ src/sql_agent/
   warehouse.py    build the synthetic star-schema warehouse (deterministic, seed=42)
   schema.py       turn the live database into compact schema text for the prompt
   safety.py       validate SQL (read-only, single statement, allowed tables) + row cap
+  checks.py       query checks shown to the model: join fan-out, text-value spelling variants
   tools.py        tool specs (JSON schema) + the executor that runs them
   agent.py        the agent loop (max steps, trace, final answer)
   prompts.py      system prompts (agent mode and one-shot baseline)

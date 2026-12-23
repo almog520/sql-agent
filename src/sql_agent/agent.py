@@ -19,7 +19,14 @@ import duckdb
 
 from . import prompts, schema
 from .llm.base import LLM, AssistantTurn, Message, ToolResults, Usage, UserMessage
-from .tools import TOOL_SPECS, UNGROUNDED_PREFIX, QueryResult, ToolExecutor, run_query
+from .tools import (
+    CHECK_PREFIXES,
+    TOOL_SPECS,
+    UNGROUNDED_PREFIX,
+    QueryResult,
+    ToolExecutor,
+    run_query,
+)
 
 DEFAULT_MAX_STEPS = 10
 DEFAULT_MAX_SECONDS = 300
@@ -43,6 +50,7 @@ class AgentResult:
     sql_errors: int = 0  # failed run_sql/final_answer calls (each one is a self-correction chance)
     answer_bounced: bool = False  # final_answer was sent back once: text numbers not in result
     ungrounded: list[str] = field(default_factory=list)  # numbers still unsupported at the end
+    check_bounces: int = 0  # final_answer sent back by a query check (e.g. join fan-out)
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
     trace: list[TraceEvent] = field(default_factory=list)
@@ -111,6 +119,8 @@ class SQLAgent:
                 out = executor.execute(call)
                 if out.is_error and out.content.startswith(UNGROUNDED_PREFIX):
                     res.answer_bounced = True
+                elif out.is_error and out.content.startswith(CHECK_PREFIXES):
+                    res.check_bounces += 1
                 elif out.is_error and call.name in ("run_sql", "final_answer"):
                     res.sql_errors += 1
                 res.trace.append(

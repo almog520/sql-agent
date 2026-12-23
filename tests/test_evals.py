@@ -72,8 +72,8 @@ def test_gold_sql_scores_as_correct_through_the_agent(con, case):
 @pytest.mark.parametrize("case", [c for c in ALL_CASES if c.naive_sql], ids=lambda c: c.id)
 def test_each_trap_really_traps(con, case):
     """The plausible-but-wrong query must score as WRONG, or the case tests nothing."""
-    llm = ScriptedLLM([call("final_answer", sql=case.naive_sql, answer="naive")])
-    res = SQLAgent(llm, con).ask(case.question)
+    turn = call("final_answer", sql=case.naive_sql, answer="naive")
+    res = SQLAgent(ScriptedLLM([turn, turn]), con).ask(case.question)  # 2nd try: past bounces
     assert res.status == "ok"
     assert not evals.score_case(case, res, con).correct
 
