@@ -1,5 +1,7 @@
 """Agent-loop tests with a scripted fake LLM: no network, no key, deterministic."""
 
+import pytest
+
 from sql_agent.agent import SQLAgent, extract_sql, one_shot
 from sql_agent.llm.base import AssistantTurn, ToolResults
 from sql_agent.llm.fake import ScriptedLLM, call
@@ -129,3 +131,61 @@ def test_wall_clock_budget(con):
     llm = ScriptedLLM([call("run_sql", sql="SELECT 1") for _ in range(5)])
     res = SQLAgent(llm, con, max_seconds=0).ask("q")
     assert res.status == "timeout" and res.steps == 0
+
+
+# ---------------------------------------------------------------- answer grounding
+
+
+def _qr(rows):
+    from sql_agent.tools import QueryResult
+
+    return QueryResult(columns=[f"c{i}" for i in range(len(rows[0]))], rows=rows)
+
+
+@pytest.mark.parametrize(
+    "answer, rows",
+    [
+        ("There are 121 feedback entries.", [(121,)]),
+        ("Revenue was $7.32 million.", [(7316477.75,)]),
+        ("Revenue was 7,316,477.75 USD.", [(7316477.75,)]),
+        ("Shipping was 2.21% of revenue.", [(2.2108434,)]),
+        ("Shipping was 2.2% of revenue.", [(0.022108434,)]),  # fraction shown as percent
+        ("Top 3 in 2024: Tent 04 (1,250) and Pan 05.", [("Tent 04", 1250), ("Pan 05", 900)]),
+        ("4 categories, best month 2024-03.", [("a", 1), ("b", 2), ("c", 3), ("d", 4)]),
+    ],
+)
+def test_grounded_answers_pass(answer, rows):
+    from sql_agent.tools import ungrounded_numbers
+
+    assert ungrounded_numbers(answer, _qr(rows)) == []
+
+
+def test_number_not_in_result_is_flagged():
+    """The real case from eval v2: SQL returned 121, the text said 128."""
+    from sql_agent.tools import ungrounded_numbers
+
+    assert ungrounded_numbers("There are 128 feedback entries from Tel Aviv.", _qr([(121,)])) == [
+        "128"
+    ]
+    assert ungrounded_numbers("Revenue was $9.04 million.", _qr([(7316477.75,)])) == [
+        "9.04 million"
+    ]
+
+
+def test_ungrounded_answer_is_bounced_once_then_fixed(con):
+    llm = ScriptedLLM(
+        [
+            call("final_answer", sql="SELECT COUNT(*) FROM dim_store", answer="There are 16."),
+            call("final_answer", sql="SELECT COUNT(*) FROM dim_store", answer="There are 15."),
+        ]
+    )
+    res = SQLAgent(llm, con).ask("How many stores?")
+    assert res.status == "ok" and res.answer == "There are 15."
+    assert res.answer_bounced and res.ungrounded == [] and res.sql_errors == 0
+
+
+def test_ungrounded_answer_is_accepted_the_second_time_and_recorded(con):
+    """The check is a heuristic: it must never trap the agent in a loop."""
+    turn = call("final_answer", sql="SELECT COUNT(*) FROM dim_store", answer="There are 16.")
+    res = SQLAgent(ScriptedLLM([turn, turn]), con).ask("How many stores?")
+    assert res.status == "ok" and res.ungrounded == ["16"]

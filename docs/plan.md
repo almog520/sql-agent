@@ -22,7 +22,7 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
    adds nothing on v1, which is more proof that v1 is too easy.
 1c. **Eval v2** built 2026-12-23: 14 cases on two messy tables (dirty text, fan-out, NULLs,
    metric definitions, unanswerable). One-shot: 71%. Agent: also 71% (explores too rarely, misses fan-out).
-   ⏳ Prompt iteration + traces in reports, then re-run v2.
+   Iteration 1 done (prompt rules, answer grounding check, traces). ⏳ Re-run v2 and v1.
 2. **Error analysis**: read the failed cases, group them (wrong join, wrong filter, ambiguity…),
    fix the biggest group (prompt, schema descriptions, or a new tool), re-run. Record each change
    and its score in the README — this "iteration log" is the strongest interview story.

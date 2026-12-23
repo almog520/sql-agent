@@ -19,7 +19,7 @@ import duckdb
 
 from . import prompts, schema
 from .llm.base import LLM, AssistantTurn, Message, ToolResults, Usage, UserMessage
-from .tools import TOOL_SPECS, QueryResult, ToolExecutor, run_query
+from .tools import TOOL_SPECS, UNGROUNDED_PREFIX, QueryResult, ToolExecutor, run_query
 
 DEFAULT_MAX_STEPS = 10
 DEFAULT_MAX_SECONDS = 300
@@ -41,6 +41,8 @@ class AgentResult:
     steps: int = 0  # LLM calls
     tool_calls: int = 0
     sql_errors: int = 0  # failed run_sql/final_answer calls (each one is a self-correction chance)
+    answer_bounced: bool = False  # final_answer was sent back once: text numbers not in result
+    ungrounded: list[str] = field(default_factory=list)  # numbers still unsupported at the end
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
     trace: list[TraceEvent] = field(default_factory=list)
@@ -107,7 +109,9 @@ class SQLAgent:
                 res.tool_calls += 1
                 res.trace.append(TraceEvent("tool_call", f"{call.name}({_short_args(call.args)})"))
                 out = executor.execute(call)
-                if out.is_error and call.name in ("run_sql", "final_answer"):
+                if out.is_error and out.content.startswith(UNGROUNDED_PREFIX):
+                    res.answer_bounced = True
+                elif out.is_error and call.name in ("run_sql", "final_answer"):
                     res.sql_errors += 1
                 res.trace.append(
                     TraceEvent("tool_error" if out.is_error else "tool_result", out.content)
@@ -122,6 +126,7 @@ class SQLAgent:
         if executor.final:
             res.answer = executor.final["answer"]
             res.sql, res.result = executor.final["sql"], executor.final["result"]
+            res.ungrounded = executor.final["ungrounded"]
         elif executor.last_ok_sql:  # best effort for scoring
             res.sql, res.result = executor.last_ok_sql, executor.last_ok_result
         res.seconds = time.perf_counter() - start
