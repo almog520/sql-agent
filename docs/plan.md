@@ -18,7 +18,8 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
 
 1. ~~Run evals for real~~ Done 2026-12-22: 25/25 on `gemini-3.1-flash-lite`. The set is
    **saturated**, so it can no longer tell good changes from bad ones.
-1b. **Run the one-shot baseline** (`mode: oneshot`) to measure what the loop adds.
+1b. ~~Run the one-shot baseline~~ Done 2026-12-23: also 25/25, with 3.5× fewer tokens. The loop
+   adds nothing on v1, which is more proof that v1 is too easy.
 1c. **Eval v2**: harder cases (ambiguous wording, fan-out joins, unanswerable questions,
    NULLs and duplicates in the data) until the agent scores well below 100%.
 2. **Error analysis**: read the failed cases, group them (wrong join, wrong filter, ambiguity…),
