@@ -159,6 +159,12 @@ model was sure (and wrong). Next: a prompt iteration with concrete rules (always
 `DISTINCT` values before filtering free text; aggregate each fact table to a shared key
 before joining), saved traces in the report, then re-run v2 to measure it.
 
+**Iteration 1 (prompt + answer check), 2026-12-23:** required exploration rules (inspect a text
+column's values before filtering it; aggregate each fact table before joining two), a
+revenue sanity check, and a grounding check in `final_answer` that sends an answer back once
+if its text has a number that isn't in the result. Reports now save each case's trace.
+_Results: next run._
+
 Per-case reports: [`evals/results/`](evals/results/).
 
 ## Design trade-offs (talking points)
@@ -191,4 +197,5 @@ Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](
 [safety](docs/lessons/03-sql-safety.md) ·
 [self-correction](docs/lessons/04-self-correction.md) ·
 [evals](docs/lessons/05-evals.md) ·
-[hard eval cases](docs/lessons/06-hard-eval-cases.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
+[hard eval cases](docs/lessons/06-hard-eval-cases.md) ·
+[grounded answers](docs/lessons/07-grounded-answers.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).

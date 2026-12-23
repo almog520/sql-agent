@@ -18,7 +18,7 @@ import itertools
 import json
 import math
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import duckdb
@@ -141,6 +141,9 @@ class CaseResult:
     sql: str | None
     answer: str
     note: str = ""
+    answer_bounced: bool = False  # final_answer sent back once for unsupported numbers
+    ungrounded: list[str] = field(default_factory=list)  # numbers still unsupported at the end
+    trace: list[str] = field(default_factory=list)  # what the agent did, step by step
 
 
 def score_case(case: Case, res: AgentResult, con: duckdb.DuckDBPyConnection) -> CaseResult:
@@ -187,7 +190,15 @@ def _case_result(case: Case, res: AgentResult, correct: bool, note: str) -> Case
         res.sql,
         res.answer,
         note,
+        res.answer_bounced,
+        res.ungrounded,
+        [_trace_line(e) for e in res.trace],
     )
+
+
+def _trace_line(e, width: int = 400) -> str:
+    text = " ".join(e.detail.split())
+    return f"{e.kind}: {text if len(text) <= width else text[: width - 3] + '...'}"
 
 
 def run_eval(
@@ -240,6 +251,8 @@ def summarize(
         "avg_tool_calls": round(sum(r.tool_calls for r in rows) / n, 2),
         "cases_with_sql_errors": sum(r.sql_errors > 0 for r in rows),
         "recovered_after_error": sum(r.sql_errors > 0 and r.correct for r in rows),
+        "answers_bounced": sum(r.answer_bounced for r in rows),
+        "answers_ungrounded": sum(bool(r.ungrounded) for r in rows),
         "total_input_tokens": sum(r.input_tokens for r in rows),
         "total_output_tokens": sum(r.output_tokens for r in rows),
         "avg_seconds": round(sum(r.seconds for r in rows) / n, 2),
@@ -279,6 +292,8 @@ def to_markdown(s: dict) -> str:
         f"| Avg LLM steps / tool calls | {s['avg_steps']} / {s['avg_tool_calls']} |",
         f"| Cases with a SQL error → recovered | {s['cases_with_sql_errors']} → "
         f"{s['recovered_after_error']} |",
+        f"| Answers sent back for unsupported numbers / still unsupported | "
+        f"{s.get('answers_bounced', 0)} / {s.get('answers_ungrounded', 0)} |",
         f"| Tokens in / out (total) | {s['total_input_tokens']:,} / {s['total_output_tokens']:,} |",
         f"| Avg seconds per question | {s['avg_seconds']} |",
         "",

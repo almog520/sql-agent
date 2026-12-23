@@ -7,6 +7,8 @@ we run it (safely) and send back the result as text.
 
 from __future__ import annotations
 
+import decimal
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Any
@@ -129,6 +131,54 @@ def _fmt(v: Any) -> str:
     return str(v)
 
 
+# ---------------------------------------------------------------- answer grounding
+
+UNGROUNDED_PREFIX = "Answer check failed"
+_NUMBER = re.compile(
+    r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|k\b|K\b|M\b|B\b|thousand|million|billion)?"
+)
+_SCALE = {"k": 1e3, "K": 1e3, "thousand": 1e3, "M": 1e6, "million": 1e6, "B": 1e9, "billion": 1e9}
+_DATE = re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b")
+
+
+def ungrounded_numbers(answer: str, result: QueryResult) -> list[str]:
+    """Numbers in the text answer that no value in the final result supports.
+
+    Why: the model can write a number in its answer that no query produced (we saw "128"
+    next to SQL that returned 121). Lenient on purpose: rounding to the shown precision,
+    "7.3 million", percentages of fractions, the row count, years and small integers
+    ("top 3", "Q4") are all accepted.
+    """
+    text = _DATE.sub(" ", answer)
+    values: list[float] = [float(len(result.rows)), 100.0]  # row count; "x 100" for percents
+    for row in result.rows:
+        for v in row:
+            if isinstance(v, bool):
+                continue
+            if isinstance(v, int | float | decimal.Decimal):
+                values += [abs(float(v)), abs(float(v)) * 100]
+            elif isinstance(v, str) and v.strip():
+                text = text.replace(v.strip(), " ")  # names like "Tent 04" are not claims
+    bad = []
+    for m in _NUMBER.finditer(text):
+        raw, unit = m.group(1), m.group(2)
+        try:
+            n = float(raw.replace(",", ""))
+        except ValueError:
+            continue
+        if unit is None and n.is_integer() and (n <= 10 or 1900 <= n <= 2100):
+            continue
+        scale = _SCALE.get(unit or "", 1.0)
+        decimals = len(raw.split(".")[1]) if "." in raw else 0
+        # Whole numbers: rounding only (16 is not 15). Decimals and "7.3 million": one unit of
+        # the last shown digit, so truncating (7.31 for 7.316) also passes.
+        unit_size = 10**-decimals * scale
+        tol = (0.5 if decimals == 0 and scale == 1 else 1.0) * unit_size + 1e-9
+        if not any(abs(n * scale - v) <= tol for v in values):
+            bad.append(m.group(0).strip())
+    return bad
+
+
 class ToolExecutor:
     """Runs tool calls against one read-only connection and remembers the final answer."""
 
@@ -138,6 +188,7 @@ class ToolExecutor:
         self.final: dict | None = None  # {"sql", "answer", "result"} once accepted
         self.last_ok_sql: str | None = None
         self.last_ok_result: QueryResult | None = None
+        self.answer_checks_failed = 0
 
     def execute(self, call: ToolCall) -> ToolResult:
         handler = getattr(self, f"_tool_{call.name}", None)
@@ -171,5 +222,15 @@ class ToolExecutor:
         if result.error:
             # Not accepted: the model gets the error and must fix the query.
             return f"Final SQL failed, fix it and call final_answer again. {result.error}", True
-        self.final = {"sql": sql, "answer": answer, "result": result}
+        bad = ungrounded_numbers(answer, result)
+        if bad and self.answer_checks_failed == 0:
+            # Bounce once so the model can fix its text; a second time we accept (the check is
+            # a heuristic and must not trap the agent in a loop) and the eval records it.
+            self.answer_checks_failed += 1
+            return (
+                f"{UNGROUNDED_PREFIX}: these numbers in your answer are not in the result of "
+                f"your final SQL: {', '.join(bad[:5])}. Every number must come from that "
+                f"result. Fix the answer (or the SQL) and call final_answer again."
+            ), True
+        self.final = {"sql": sql, "answer": answer, "result": result, "ungrounded": bad}
         return "Accepted.", False
