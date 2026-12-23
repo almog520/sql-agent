@@ -20,8 +20,8 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
    **saturated**, so it can no longer tell good changes from bad ones.
 1b. ~~Run the one-shot baseline~~ Done 2026-12-23: also 25/25, with 3.5× fewer tokens. The loop
    adds nothing on v1, which is more proof that v1 is too easy.
-1c. **Eval v2**: harder cases (ambiguous wording, fan-out joins, unanswerable questions,
-   NULLs and duplicates in the data) until the agent scores well below 100%.
+1c. **Eval v2** built 2026-12-23: 14 cases on two messy tables (dirty text, fan-out, NULLs,
+   metric definitions, unanswerable). ⏳ Run it for agent and one-shot (`cases: v2`).
 2. **Error analysis**: read the failed cases, group them (wrong join, wrong filter, ambiguity…),
    fix the biggest group (prompt, schema descriptions, or a new tool), re-run. Record each change
    and its score in the README — this "iteration log" is the strongest interview story.

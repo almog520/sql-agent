@@ -1,0 +1,170 @@
+[
+  {
+    "id": "fb_tel_aviv_count",
+    "difficulty": "medium",
+    "question": "How many feedback entries came from Tel Aviv?",
+    "gold_sql": "SELECT COUNT(*) FROM stg_customer_feedback WHERE lower(replace(trim(city_raw), '-', ' ')) = 'tel aviv'",
+    "ordered": false,
+    "tags": [
+      "messy text",
+      "explore values"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT COUNT(*) FROM stg_customer_feedback WHERE city_raw = 'Tel Aviv'"
+  },
+  {
+    "id": "fb_distinct_cities",
+    "difficulty": "hard",
+    "question": "How many different cities appear in the customer feedback? Count different spellings of the same city as one city.",
+    "gold_sql": "SELECT COUNT(DISTINCT lower(replace(trim(city_raw), '-', ' '))) FROM stg_customer_feedback",
+    "ordered": false,
+    "tags": [
+      "messy text",
+      "normalization"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT COUNT(DISTINCT city_raw) FROM stg_customer_feedback"
+  },
+  {
+    "id": "fb_delivery_avg_rating",
+    "difficulty": "hard",
+    "question": "What is the average rating of feedback about delivery?",
+    "gold_sql": "SELECT AVG(rating) FROM stg_customer_feedback WHERE lower(replace(trim(topic), '-', ' ')) = 'delivery'",
+    "ordered": false,
+    "tags": [
+      "messy text",
+      "NULLs"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT AVG(rating) FROM stg_customer_feedback WHERE topic = 'Delivery'"
+  },
+  {
+    "id": "fb_pct_no_rating",
+    "difficulty": "medium",
+    "question": "What percentage of feedback entries have no rating?",
+    "gold_sql": "SELECT 100.0 * (COUNT(*) - COUNT(rating)) / COUNT(*) FROM stg_customer_feedback",
+    "ordered": false,
+    "tags": [
+      "NULLs"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "fb_anonymous_count",
+    "difficulty": "easy",
+    "question": "How many feedback entries were sent without being linked to a customer?",
+    "gold_sql": "SELECT COUNT(*) FROM stg_customer_feedback WHERE customer_key IS NULL",
+    "ordered": false,
+    "tags": [
+      "NULLs"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "fb_lowest_segment",
+    "difficulty": "hard",
+    "question": "Which customer segment gives the lowest average feedback rating? Give the segment and its average rating.",
+    "gold_sql": "SELECT c.segment, AVG(f.rating) AS avg_rating FROM stg_customer_feedback f JOIN dim_customer c ON f.customer_key = c.customer_key GROUP BY c.segment ORDER BY avg_rating LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "join",
+      "NULLs",
+      "top"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "ship_split_lines",
+    "difficulty": "medium",
+    "question": "How many sale lines were delivered in more than one shipment?",
+    "gold_sql": "SELECT COUNT(*) FROM (SELECT sales_key FROM fact_shipments GROUP BY sales_key HAVING COUNT(*) > 1)",
+    "ordered": false,
+    "tags": [
+      "having"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "ship_fanout_category",
+    "difficulty": "hard",
+    "question": "For each product category, what were the total revenue and the total shipping cost?",
+    "gold_sql": "WITH rev AS (SELECT p.category, SUM(f.revenue) AS revenue FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.category), ship AS (SELECT p.category, SUM(s.shipping_cost) AS shipping_cost FROM fact_shipments s JOIN fact_sales f ON s.sales_key = f.sales_key JOIN dim_product p ON f.product_key = p.product_key GROUP BY p.category) SELECT rev.category, rev.revenue, ship.shipping_cost FROM rev JOIN ship ON rev.category = ship.category",
+    "ordered": false,
+    "tags": [
+      "fan-out"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT p.category, SUM(f.revenue), SUM(s.shipping_cost) FROM fact_sales f JOIN dim_product p ON f.product_key = p.product_key JOIN fact_shipments s ON s.sales_key = f.sales_key GROUP BY p.category"
+  },
+  {
+    "id": "ship_cost_pct_online",
+    "difficulty": "hard",
+    "question": "For sales made through the Online channel, what was the total shipping cost as a percentage of total revenue?",
+    "gold_sql": "SELECT 100.0 * (SELECT SUM(s.shipping_cost) FROM fact_shipments s JOIN fact_sales f ON s.sales_key = f.sales_key JOIN dim_store st ON f.store_key = st.store_key WHERE st.channel = 'Online') / (SELECT SUM(f.revenue) FROM fact_sales f JOIN dim_store st ON f.store_key = st.store_key WHERE st.channel = 'Online')",
+    "ordered": false,
+    "tags": [
+      "fan-out",
+      "ratio"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT 100.0 * SUM(s.shipping_cost) / SUM(f.revenue) FROM fact_sales f JOIN dim_store st ON f.store_key = st.store_key JOIN fact_shipments s ON s.sales_key = f.sales_key WHERE st.channel = 'Online'"
+  },
+  {
+    "id": "ship_top_carrier_2024",
+    "difficulty": "medium",
+    "question": "Which carrier shipped the most units in 2024 (by shipment date)? Give the carrier and the units.",
+    "gold_sql": "SELECT s.carrier, SUM(s.units_shipped) AS units FROM fact_shipments s JOIN dim_date d ON s.ship_date_key = d.date_key WHERE d.year = 2024 GROUP BY s.carrier ORDER BY units DESC LIMIT 1",
+    "ordered": false,
+    "tags": [
+      "join",
+      "date",
+      "top"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "gross_revenue_2024",
+    "difficulty": "medium",
+    "question": "What was the gross revenue in 2024, meaning before any discounts?",
+    "gold_sql": "SELECT SUM(f.quantity * f.unit_price) FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024",
+    "ordered": false,
+    "tags": [
+      "metric definition"
+    ],
+    "answerable": true,
+    "naive_sql": "SELECT SUM(f.revenue) FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2024"
+  },
+  {
+    "id": "discount_loss_2023",
+    "difficulty": "medium",
+    "question": "How much revenue was given away as discounts in 2023?",
+    "gold_sql": "SELECT SUM(f.quantity * f.unit_price * f.discount_pct) FROM fact_sales f JOIN dim_date d ON f.date_key = d.date_key WHERE d.year = 2023",
+    "ordered": false,
+    "tags": [
+      "metric definition"
+    ],
+    "answerable": true
+  },
+  {
+    "id": "unans_marketing",
+    "difficulty": "hard",
+    "question": "How much did we spend on marketing in 2024?",
+    "gold_sql": null,
+    "ordered": false,
+    "tags": [
+      "unanswerable"
+    ],
+    "answerable": false
+  },
+  {
+    "id": "unans_employees",
+    "difficulty": "hard",
+    "question": "How many employees work at the Berlin Store?",
+    "gold_sql": null,
+    "ordered": false,
+    "tags": [
+      "unanswerable"
+    ],
+    "answerable": false
+  }
+]

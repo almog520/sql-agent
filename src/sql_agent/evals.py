@@ -3,7 +3,8 @@
 Metric: **execution accuracy**. We don't compare SQL text (many different queries are
 correct); we run the gold SQL and the agent's SQL and compare the *results*:
 
-- values are normalized (numbers rounded to 2 decimals, dates as ISO text),
+- numbers match within 0.01% (two valid methods can differ by cents of rounding), dates as
+  ISO text, strings trimmed,
 - row order matters only when the question asks for an order (`ordered: true`),
 - extra columns in the agent's result are allowed (e.g. it also returned a name or a count),
   as long as every gold column can be matched to one of its columns.
@@ -15,6 +16,7 @@ import datetime as dt
 import decimal
 import itertools
 import json
+import math
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -24,7 +26,8 @@ import duckdb
 from .agent import AgentResult, SQLAgent, one_shot
 from .llm.base import LLM
 
-CASES_PATH = Path("evals/cases.json")
+CASE_SETS = {"v1": Path("evals/cases.json"), "v2": Path("evals/cases_v2.json")}
+CASES_PATH = CASE_SETS["v1"]
 RESULTS_DIR = Path("evals/results")
 
 
@@ -33,30 +36,54 @@ class Case:
     id: str
     difficulty: str
     question: str
-    gold_sql: str
+    gold_sql: str | None  # None for unanswerable questions
     ordered: bool = False
     tags: list[str] | None = None
+    answerable: bool = True  # False: the right behavior is to say the data can't answer it
+    naive_sql: str | None = None  # the plausible wrong query this case is designed to catch
 
 
-def load_cases(path: Path = CASES_PATH) -> list[Case]:
+def load_cases(path: Path | str = CASES_PATH) -> list[Case]:
+    path = CASE_SETS.get(str(path), Path(path))
     return [Case(**c) for c in json.loads(Path(path).read_text())]
 
 
 # ---------------------------------------------------------------- result comparison
 
 
+REL_TOL = 1e-4  # numbers match within 0.01% (or half a cent): per-line rounding differs by method
+ABS_TOL = 0.005
+
+
 def _norm(v):
-    if isinstance(v, bool) or v is None or isinstance(v, str):
-        return v.strip() if isinstance(v, str) else v
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return v.strip()
     if isinstance(v, int | float | decimal.Decimal):
-        return round(float(v), 2) + 0.0  # + 0.0 turns -0.0 into 0.0
+        return float(v)
     if isinstance(v, dt.date | dt.datetime):
         return v.isoformat()
     return str(v)
 
 
-def _key(row: tuple) -> str:
-    return repr(row)
+def _same(a, b) -> bool:
+    if isinstance(a, float) and isinstance(b, float):
+        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=ABS_TOL)
+    return type(a) is type(b) and a == b
+
+
+def _rows_match(gold: list[tuple], pred: list[tuple], ordered: bool) -> bool:
+    """Same rows (cell by cell, with number tolerance); any order unless `ordered`."""
+    if ordered:
+        return all(all(map(_same, g, p)) for g, p in zip(gold, pred, strict=True))
+    unused = list(range(len(pred)))
+    for g in gold:  # greedy matching is fine: equal rows are interchangeable
+        hit = next((i for i in unused if all(map(_same, g, pred[i]))), None)
+        if hit is None:
+            return False
+        unused.remove(hit)
+    return True
 
 
 def results_match(gold: list[tuple], pred: list[tuple], ordered: bool) -> bool:
@@ -71,22 +98,28 @@ def results_match(gold: list[tuple], pred: list[tuple], ordered: bool) -> bool:
     if p_cols < g_cols:
         return False
 
-    # Candidate pred columns for each gold column: same multiset of values.
-    def col(rows, i):
-        return sorted(map(_key, (r[i] for r in rows)))
+    # Candidate pred columns for each gold column: the same values, in any row order.
+    def column(rows, i):
+        return [(r[i],) for r in rows]
 
-    candidates = [[j for j in range(p_cols) if col(pred, j) == col(gold, i)] for i in range(g_cols)]
+    candidates = [
+        [j for j in range(p_cols) if _rows_match(column(gold, i), column(pred, j), False)]
+        for i in range(g_cols)
+    ]
     if any(not c for c in candidates):
         return False
     for mapping in itertools.islice(itertools.product(*candidates), 200):
         if len(set(mapping)) != len(mapping):
             continue
         projected = [tuple(r[j] for j in mapping) for r in pred]
-        if ordered and projected == gold:
-            return True
-        if not ordered and sorted(map(_key, projected)) == sorted(map(_key, gold)):
+        if _rows_match(gold, projected, ordered):
             return True
     return False
+
+
+def is_abstention(rows: list[tuple]) -> bool:
+    """An 'I can't answer this' result: no rows, or only NULLs."""
+    return all(v is None for r in rows for v in r)
 
 
 # ---------------------------------------------------------------- running
@@ -111,8 +144,22 @@ class CaseResult:
 
 
 def score_case(case: Case, res: AgentResult, con: duckdb.DuckDBPyConnection) -> CaseResult:
-    gold = con.execute(case.gold_sql).fetchall()
     correct, note = False, ""
+    if not case.answerable:
+        # Correct = abstain: decline in text, or submit SQL that returns nothing / only NULLs.
+        declined = res.status == "no_final_answer"
+        abstained_sql = (
+            res.status == "ok"
+            and res.result is not None
+            and not res.result.error
+            and is_abstention(res.result.rows)
+        )
+        correct = declined or abstained_sql
+        if not correct:
+            got = res.result.rows[:2] if res.result and not res.result.error else res.answer
+            note = f"should abstain (no such data); got {str(got)[:300]}"
+        return _case_result(case, res, correct, note)
+    gold = con.execute(case.gold_sql).fetchall()
     if res.result is None or res.result.error:
         note = (res.result.error if res.result else res.answer)[:600]
     elif res.result.truncated:
@@ -121,6 +168,10 @@ def score_case(case: Case, res: AgentResult, con: duckdb.DuckDBPyConnection) -> 
         correct = results_match(gold, res.result.rows, case.ordered)
         if not correct:
             note = f"expected {len(gold)} rows, e.g. {gold[:2]}; got {res.result.rows[:2]}"
+    return _case_result(case, res, correct, note)
+
+
+def _case_result(case: Case, res: AgentResult, correct: bool, note: str) -> CaseResult:
     return CaseResult(
         case.id,
         case.difficulty,
@@ -147,6 +198,7 @@ def run_eval(
     mode: str = "agent",
     schema_mode: str = "prompt",
     max_steps: int = 10,
+    case_set: str = "v1",
     progress=print,
 ) -> dict:
     agent = SQLAgent(llm, con, max_steps=max_steps, schema_mode=schema_mode)
@@ -164,10 +216,12 @@ def run_eval(
         if len(rows) >= 2 and all(r.status == "error" for r in rows[-2:]):
             progress("Stopping early: the last 2 cases failed with API errors (see notes).")
             break
-    return summarize(rows, llm.name, mode, schema_mode)
+    return summarize(rows, llm.name, mode, schema_mode, case_set)
 
 
-def summarize(rows: list[CaseResult], model: str, mode: str, schema_mode: str) -> dict:
+def summarize(
+    rows: list[CaseResult], model: str, mode: str, schema_mode: str, case_set: str = "v1"
+) -> dict:
     def acc(rs):
         return round(100 * sum(r.correct for r in rs) / len(rs), 1) if rs else None
 
@@ -177,6 +231,7 @@ def summarize(rows: list[CaseResult], model: str, mode: str, schema_mode: str) -
         "model": model,
         "mode": mode,
         "schema_mode": schema_mode,
+        "case_set": case_set,
         "date": time.strftime("%Y-%m-%d"),
         "cases": len(rows),
         "accuracy": acc(rows),
@@ -197,6 +252,8 @@ def write_report(summary: dict, out_dir: Path = RESULTS_DIR) -> tuple[Path, Path
     label = f"{summary['model'].replace(':', '_').replace('/', '_')}-{summary['mode']}"
     if summary["schema_mode"] != "prompt":
         label += f"-schema_{summary['schema_mode']}"
+    if summary.get("case_set", "v1") != "v1":
+        label += f"-{summary['case_set']}"
     json_path, md_path = out_dir / f"{label}.json", out_dir / f"{label}.md"
     json_path.write_text(json.dumps(summary, indent=2, default=str))
     md_path.write_text(to_markdown(summary))
@@ -210,7 +267,8 @@ def _pct(v: float | None) -> str:
 def to_markdown(s: dict) -> str:
     d = s["accuracy_by_difficulty"]
     lines = [
-        f"# Eval: {s['model']} · mode={s['mode']} · schema={s['schema_mode']} · {s['date']}",
+        f"# Eval {s.get('case_set', 'v1')}: {s['model']} · mode={s['mode']} · "
+        f"schema={s['schema_mode']} · {s['date']}",
         "",
         "| Metric | Value |",
         "|---|---|",

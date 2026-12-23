@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     ev = sub.add_parser("eval", help="run the eval test set and write a report")
     ev.add_argument("--limit", type=int, help="only the first N cases")
     ev.add_argument("--ids", help="comma-separated case ids")
+    ev.add_argument("--cases", default="v1", help="case set: v1 (clean), v2 (messy) or a path")
     _llm_args(ev)
 
     args = p.parse_args(argv)
@@ -96,14 +97,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if res.status == "ok" else 1
 
     if args.cmd == "eval":
-        cases = evals.load_cases()
+        cases = evals.load_cases(args.cases)
         if args.ids:
             wanted = set(args.ids.split(","))
             cases = [c for c in cases if c.id in wanted]
         if args.limit:
             cases = cases[: args.limit]
         summary = evals.run_eval(
-            llm, con, cases, mode=args.mode, schema_mode=args.schema_mode, max_steps=args.max_steps
+            llm,
+            con,
+            cases,
+            mode=args.mode,
+            schema_mode=args.schema_mode,
+            max_steps=args.max_steps,
+            case_set=args.cases,
         )
         json_path, md_path = evals.write_report(summary)
         print(f"\nAccuracy: {summary['accuracy']}%  ({summary['accuracy_by_difficulty']})")
