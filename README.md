@@ -132,7 +132,15 @@ asserts that it scores as wrong. Without this, a "hard" case can silently be eas
 | Run (v2) | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
 |---|---|---|---|---|---|---|---|
 | Agent · `gemini-3.1-flash-lite` | _next run_ | | | | | | |
-| One-shot · same model | _next run_ | | | | | | |
+| One-shot · same model · 2026-12-23 | **71%** (10/14) | 100% | 83% | 57% | 1 | n/a | 19.6k / 0.7k |
+
+One-shot error analysis (4 failures, two causes):
+- **Dirty text, half-cleaned (2):** it used `lower(trim(city_raw))`, which catches case and
+  spaces but not `Tel-Aviv`: 121 instead of 137, 14 cities instead of 12. It couldn't see
+  that variant without querying the data.
+- **Fan-out (2):** it joined sales to shipments directly, so revenue was counted once per
+  shipment, even though the table comment warns about it.
+- It passed both unanswerable questions, the NULL cases and the metric definitions.
 
 Per-case reports: [`evals/results/`](evals/results/).
 
