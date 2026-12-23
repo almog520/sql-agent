@@ -131,7 +131,6 @@ asserts that it scores as wrong. Without this, a "hard" case can silently be eas
 
 | Run (v2) | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
 |---|---|---|---|---|---|---|---|
-| Agent · `gemini-3.1-flash-lite` | _next run_ | | | | | | |
 | One-shot · same model · 2026-12-23 | **71%** (10/14) | 100% | 83% | 57% | 1 | n/a | 19.6k / 0.7k |
 
 One-shot error analysis (4 failures, two causes):
@@ -141,6 +140,24 @@ One-shot error analysis (4 failures, two causes):
 - **Fan-out (2):** it joined sales to shipments directly, so revenue was counted once per
   shipment, even though the table comment warns about it.
 - It passed both unanswerable questions, the NULL cases and the metric definitions.
+
+| Agent · `gemini-3.1-flash-lite` · 2026-12-23 | **71%** (10/14) | 100% | 83% | 57% | 3.43 | 2 → 1 | 104.5k / 3.1k |
+
+**The agent loop did not beat one-shot** (same 71%, ~5× the input tokens). Case by case:
+- **Won 1:** distinct cities. It explored the values first and normalized the hyphen.
+- **Lost 1:** delivery rating. It used `lower(topic)` without `trim`, so `'DELIVERY '` was
+  dropped (one-shot got this one).
+- **Same misses:** Tel Aviv (didn't look at the values, so `Tel-Aviv` was missed) and both
+  fan-out cases. Even after 6 steps and a fixed SQL error, it kept the inflated join.
+- **New problem:** for Tel Aviv, its text said "128" while its SQL returned 121. The text
+  answer isn't checked against the result.
+- Abstention held up: on "marketing spend" it tried 3 failing queries, then said there is no
+  such data.
+
+Lesson: tools only help if the model *uses* them. The prompt says "explore if unsure", and the
+model was sure (and wrong). Next: a prompt iteration with concrete rules (always check
+`DISTINCT` values before filtering free text; aggregate each fact table to a shared key
+before joining), saved traces in the report, then re-run v2 to measure it.
 
 Per-case reports: [`evals/results/`](evals/results/).
 
