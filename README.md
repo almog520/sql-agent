@@ -176,6 +176,20 @@ Result: **79% (11/14)**, up from 71%. The traces show why the rest still fail:
 Takeaway: **rules in a prompt are suggestions**. The model follows the ones that look relevant
 to it. The next step is to move these checks into the tools, where they run on every query.
 
+**Iteration 2 (checks inside the tools):** `checks.py` reviews every query the agent runs,
+using the live data:
+- **Join fan-out:** for each join `A.k = B.k`, it checks whether `k` is unique in each table.
+  If it repeats, every row on the other side is repeated, so `SUM`/`AVG` over those columns
+  is inflated. `run_sql` shows a ⚠ warning, and `final_answer` sends the answer back once.
+- **Value linking:** for a filter on a text column, it lists the values that match after
+  normalizing case, spaces and punctuation (`'Tel-Aviv' (16)`, `'TEL AVIV ' (15)`...).
+
+Before running any model, I measured its precision. On 39 gold queries and about 70 real
+queries from past runs, the fan-out check raised **0 false alarms** and flagged **all 4**
+real wrong answers. A first version had 3 false alarms
+(`SUM(CASE WHEN d.year = 2024 THEN revenue END)` reads `d.year` but doesn't sum it), and
+tests now prevent that from coming back. _Results: next run._
+
 Per-case reports: [`evals/results/`](evals/results/).
 
 ## Design trade-offs (talking points)
@@ -209,4 +223,5 @@ Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](
 [self-correction](docs/lessons/04-self-correction.md) ·
 [evals](docs/lessons/05-evals.md) ·
 [hard eval cases](docs/lessons/06-hard-eval-cases.md) ·
-[grounded answers](docs/lessons/07-grounded-answers.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
+[grounded answers](docs/lessons/07-grounded-answers.md) ·
+[checks in tools](docs/lessons/08-checks-in-tools.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).

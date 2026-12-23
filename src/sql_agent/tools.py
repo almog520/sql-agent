@@ -16,6 +16,7 @@ from typing import Any
 import duckdb
 
 from . import schema
+from .checks import FAN_OUT_PREFIX, QueryChecker
 from .llm.base import ToolCall, ToolResult, ToolSpec
 from .safety import validate_sql
 
@@ -134,6 +135,7 @@ def _fmt(v: Any) -> str:
 # ---------------------------------------------------------------- answer grounding
 
 UNGROUNDED_PREFIX = "Answer check failed"
+CHECK_PREFIXES = (UNGROUNDED_PREFIX, FAN_OUT_PREFIX)  # bounces from checks, not SQL errors
 _NUMBER = re.compile(
     r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|k\b|K\b|M\b|B\b|thousand|million|billion)?"
 )
@@ -189,6 +191,8 @@ class ToolExecutor:
         self.last_ok_sql: str | None = None
         self.last_ok_result: QueryResult | None = None
         self.answer_checks_failed = 0
+        self.fan_out_bounced = False
+        self.checker = QueryChecker(con)
 
     def execute(self, call: ToolCall) -> ToolResult:
         handler = getattr(self, f"_tool_{call.name}", None)
@@ -213,15 +217,25 @@ class ToolExecutor:
 
     def _tool_run_sql(self, sql: str) -> tuple[str, bool]:
         result = run_query(self.con, sql, self.allowed_tables)
-        if not result.error:
-            self.last_ok_sql, self.last_ok_result = sql, result
-        return format_result(result), bool(result.error)
+        if result.error:
+            return format_result(result), True
+        self.last_ok_sql, self.last_ok_result = sql, result
+        notes = self.checker.fan_out_warnings(sql) + self.checker.value_hints(sql)
+        text = format_result(result)
+        if notes:
+            text += "\n\n" + "\n".join(f"⚠ {n}" for n in notes)
+        return text, False
 
     def _tool_final_answer(self, sql: str, answer: str) -> tuple[str, bool]:
         result = run_query(self.con, sql, self.allowed_tables)
         if result.error:
             # Not accepted: the model gets the error and must fix the query.
             return f"Final SQL failed, fix it and call final_answer again. {result.error}", True
+        fan_out = self.checker.fan_out_warnings(sql)
+        if fan_out and not self.fan_out_bounced:
+            # Same bounce-once policy as the answer check: a heuristic must not trap the agent.
+            self.fan_out_bounced = True
+            return " ".join(fan_out) + " Fix the SQL and call final_answer again.", True
         bad = ungrounded_numbers(answer, result)
         if bad and self.answer_checks_failed == 0:
             # Bounce once so the model can fix its text; a second time we accept (the check is
