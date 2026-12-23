@@ -142,6 +142,7 @@ One-shot error analysis (4 failures, two causes):
 - It passed both unanswerable questions, the NULL cases and the metric definitions.
 
 | Agent · `gemini-3.1-flash-lite` · 2026-12-23 | **71%** (10/14) | 100% | 83% | 57% | 3.43 | 2 → 1 | 104.5k / 3.1k |
+| Agent · iteration 1 (prompt rules + answer check) | **79%** (11/14) | 100% | 83% | 71% | 3.57 | 2 → 2 | 115.8k / 3.4k |
 
 **The agent loop did not beat one-shot** (same 71%, ~5× the input tokens). Case by case:
 - **Won 1:** distinct cities. It explored the values first and normalized the hyphen.
@@ -163,7 +164,17 @@ before joining), saved traces in the report, then re-run v2 to measure it.
 column's values before filtering it; aggregate each fact table before joining two), a
 revenue sanity check, and a grounding check in `final_answer` that sends an answer back once
 if its text has a number that isn't in the result. Reports now save each case's trace.
-_Results: next run._
+Result: **79% (11/14)**, up from 71%. The traces show why the rest still fail:
+
+| Case | What the trace shows |
+|---|---|
+| Delivery rating | ✅ now fixed: it checked the values and normalized them |
+| Tel Aviv | It explored, but with `ILIKE '%Tel Aviv%'`, so it searched only for what it expected to find. `Tel-Aviv` never showed up, and it got 121 instead of 137. |
+| Fan-out (2) | It skipped the grain check: it explored `dim_product`, never compared revenue to the plain total, and kept the inflated join |
+| Grounding check | It fired once (numbers from an earlier query). The agent fixed the *text*, not the logic. |
+
+Takeaway: **rules in a prompt are suggestions**. The model follows the ones that look relevant
+to it. The next step is to move these checks into the tools, where they run on every query.
 
 Per-case reports: [`evals/results/`](evals/results/).
 
