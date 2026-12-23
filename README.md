@@ -94,14 +94,18 @@ order; extra columns allowed).
 | Run | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
 |---|---|---|---|---|---|---|---|
 | Agent · `gemini-3.1-flash-lite` (free tier) · schema in prompt · 2026-12-22 | **100%** (25/25) | 100% | 100% | 100% | 2.16 | 0 → 0 | 92.9k / 6.2k |
-| One-shot baseline · same model | _next run_ | | | | 1 | n/a | |
+| One-shot baseline · same model · 2026-12-23 | **100%** (25/25) | 100% | 100% | 100% | 1 | n/a | 26.5k / 2.1k |
 
 **How to read this honestly:** 100% means *this test set is too easy for this model*, not
 that the agent is perfect. The schema is clean and fully documented, the questions are
 unambiguous, and the model never hit a SQL error, so self-correction was never needed. A
 saturated eval can't tell you which change is better, so the next step is a harder v2 set
-(ambiguous wording, messier data, fan-out joins, questions that can't be answered) and the
-one-shot baseline, to measure what the loop itself adds.
+(ambiguous wording, messier data, fan-out joins, questions that can't be answered).
+
+The one-shot baseline confirms it: one LLM call with no tools also scores 100%, using
+**3.5× fewer input tokens and running ~4.5× faster** (5.8 s vs 26.2 s per question). On
+questions this clean, the agent loop adds cost and no accuracy. That's a real finding: an
+agent is only worth it when the task needs exploration or recovery, and v2 has to test that.
 
 Getting a working run took a few iterations on the free tier, and they make good stories:
 `gemini-2.5-flash` had been retired (404); the newest Flash models were overloaded (503) or out
