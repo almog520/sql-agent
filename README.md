@@ -113,6 +113,27 @@ of free quota (429); retries were silent and output was buffered, so a run looke
 Fixes: model listing in the job log, logged retries that honor `retryDelay`, fail-fast on
 exhausted quotas, a 2-minute request timeout and a 5-minute budget per question.
 
+### Eval v2: messy data, traps and unanswerable questions
+
+v1 couldn't separate good from bad, so [`evals/cases_v2.json`](evals/cases_v2.json) adds 14
+harder cases on two new, deliberately messy tables (v1 data is unchanged):
+
+| Trap | Example | The plausible wrong query |
+|---|---|---|
+| Dirty text | "How many feedback entries came from Tel Aviv?" (`Tel Aviv`, `tel aviv`, `TEL AVIV `, `Tel-Aviv`) | `WHERE city_raw = 'Tel Aviv'` → 88 instead of 137 |
+| Fan-out | Revenue and shipping cost per category (a sale can have several shipments) | one big join → revenue inflated by up to 40% |
+| Metric definition | "Gross revenue, before discounts" | `SUM(revenue)` (that's net) |
+| NULLs | Average rating, % with no rating, anonymous feedback | `COUNT(rating)` vs `COUNT(*)` |
+| Unanswerable | "How much did we spend on marketing?" | any number; the right answer is "no such data" |
+
+Every trap is **tested**: `test_each_trap_really_traps` submits the plausible wrong query and
+asserts that it scores as wrong. Without this, a "hard" case can silently be easy.
+
+| Run (v2) | Accuracy | Easy | Medium | Hard | Avg steps | Errors → recovered | Tokens (in/out) |
+|---|---|---|---|---|---|---|---|
+| Agent · `gemini-3.1-flash-lite` | _next run_ | | | | | | |
+| One-shot · same model | _next run_ | | | | | | |
+
 Per-case reports: [`evals/results/`](evals/results/).
 
 ## Design trade-offs (talking points)
@@ -144,4 +165,5 @@ Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](
 [schema context](docs/lessons/02-schema-context.md) ·
 [safety](docs/lessons/03-sql-safety.md) ·
 [self-correction](docs/lessons/04-self-correction.md) ·
-[evals](docs/lessons/05-evals.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
+[evals](docs/lessons/05-evals.md) ·
+[hard eval cases](docs/lessons/06-hard-eval-cases.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).

@@ -4,6 +4,7 @@ import pytest
 
 from sql_agent import evals
 from sql_agent.agent import SQLAgent
+from sql_agent.llm.base import AssistantTurn
 from sql_agent.llm.fake import ScriptedLLM, call
 
 
@@ -32,14 +33,24 @@ def test_match_does_not_mix_values_across_rows():
     assert not evals.results_match(gold, pred, ordered=False)
 
 
-def test_cases_file_is_well_formed():
+def test_cases_file_is_well_formed():  # v1
     cases = evals.load_cases()
     assert len(cases) >= 20
     assert len({c.id for c in cases}) == len(cases)
     assert {c.difficulty for c in cases} <= {"easy", "medium", "hard"}
 
 
-@pytest.mark.parametrize("case", evals.load_cases(), ids=lambda c: c.id)
+ALL_CASES = [c for cs in ("v1", "v2") for c in evals.load_cases(cs)]
+ANSWERABLE = [c for c in ALL_CASES if c.answerable]
+
+
+def test_case_ids_are_unique_across_sets():
+    assert len({c.id for c in ALL_CASES}) == len(ALL_CASES)
+    assert all(c.gold_sql for c in ANSWERABLE)
+    assert not any(c.gold_sql for c in ALL_CASES if not c.answerable)
+
+
+@pytest.mark.parametrize("case", ANSWERABLE, ids=lambda c: c.id)
 def test_gold_sql_is_safe_runs_and_is_not_empty(con, case):
     """Every gold query must pass the same safety checks as the agent and return rows."""
     from sql_agent import schema
@@ -50,12 +61,38 @@ def test_gold_sql_is_safe_runs_and_is_not_empty(con, case):
     assert rows and all(v is not None for v in rows[0])
 
 
-@pytest.mark.parametrize("case", evals.load_cases(), ids=lambda c: c.id)
+@pytest.mark.parametrize("case", ANSWERABLE, ids=lambda c: c.id)
 def test_gold_sql_scores_as_correct_through_the_agent(con, case):
     """End-to-end check of the scorer: an agent that submits the gold SQL scores 100%."""
     llm = ScriptedLLM([call("final_answer", sql=case.gold_sql, answer="gold")])
     res = SQLAgent(llm, con).ask(case.question)
     assert evals.score_case(case, res, con).correct
+
+
+@pytest.mark.parametrize("case", [c for c in ALL_CASES if c.naive_sql], ids=lambda c: c.id)
+def test_each_trap_really_traps(con, case):
+    """The plausible-but-wrong query must score as WRONG, or the case tests nothing."""
+    llm = ScriptedLLM([call("final_answer", sql=case.naive_sql, answer="naive")])
+    res = SQLAgent(llm, con).ask(case.question)
+    assert res.status == "ok"
+    assert not evals.score_case(case, res, con).correct
+
+
+@pytest.mark.parametrize("case", [c for c in ALL_CASES if not c.answerable], ids=lambda c: c.id)
+def test_unanswerable_cases_reward_abstaining_only(con, case):
+    def score(turn):
+        return evals.score_case(case, SQLAgent(ScriptedLLM([turn]), con).ask(case.question), con)
+
+    assert score(call("final_answer", sql="SELECT NULL", answer="No such data.")).correct
+    assert score(AssistantTurn(text="The warehouse has no marketing or HR data.")).correct
+    assert not score(
+        call("final_answer", sql="SELECT COUNT(*) FROM dim_store", answer="15")
+    ).correct
+
+
+def test_match_tolerates_rounding_differences_between_valid_methods():
+    assert evals.results_match([(347686.9155,)], [(347691.08,)], ordered=False)  # 0.001%
+    assert not evals.results_match([(7422,)], [(7388,)], ordered=False)  # 0.5%: different
 
 
 def test_summary_and_markdown(con):

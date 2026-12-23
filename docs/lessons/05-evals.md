@@ -11,7 +11,8 @@ SQL and compare the **results**, not the SQL text. `SUM(x)` vs `SUM(x) AS total`
 subquery, `JOIN ... ON` vs `USING`: all are correct.
 
 Comparison rules in `src/sql_agent/evals.py::results_match`:
-- numbers rounded to 2 decimals, dates compared as ISO text;
+- numbers match within 0.01% (two correct methods can differ by a few cents of rounding:
+  `SUM(q*p*d)` vs `SUM(q*p) - SUM(revenue)`), dates compared as ISO text;
 - row order only matters if the case says `ordered: true` ("highest first", "top 5");
 - extra columns are fine (the agent also returned the name), missing columns are not;
 - rows can't be mixed: the values must line up row by row.

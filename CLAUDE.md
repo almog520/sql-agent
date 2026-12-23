@@ -43,7 +43,8 @@ src/sql_agent/
   evals.py        run the test set, compare results, write reports
   cli.py          `sql-agent` command line
   llm/            base.py (neutral message types), gemini_llm.py, anthropic_llm.py, fake.py
-evals/cases.json  the eval test set (question, gold SQL, difficulty, tags)
+evals/cases.json  eval set v1: clean questions (question, gold SQL, difficulty, tags)
+evals/cases_v2.json eval set v2: messy data, traps (naive_sql), unanswerable questions
 evals/results/    eval reports (committed: they feed the README)
 docs/plan.md      milestones and status
 docs/lessons/     one lesson per concept: explanation, example, quiz
@@ -82,8 +83,9 @@ Real-model evals run only via `sql-agent eval` locally or the manual `eval.yml` 
 - **Tool errors are data, not exceptions.** A failing tool returns `is_error=True` with a
   helpful message so the model can self-correct; only programming bugs raise.
 - **The warehouse is deterministic** (seed 42). If you change the generator, re-check every
-  gold query in `evals/cases.json` (`pytest tests/test_eval_cases.py`).
-- Eval cases: unambiguous questions, gold SQL that runs, a non-empty result.
+  gold query in both eval sets (`pytest tests/test_evals.py`).
+- Eval cases: unambiguous questions, gold SQL that runs, a non-empty result. A trap case
+  carries `naive_sql` (the plausible wrong query) and a test proves it scores as wrong.
 - Type hints everywhere; small functions; docstrings explain *why*.
 - Secrets only from environment variables (`.env` is git-ignored; CI uses GitHub secrets).
   Never commit keys. Ask the owner before anything that costs money.

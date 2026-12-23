@@ -83,6 +83,22 @@ CREATE TABLE fact_returns (
     refund_amount     DECIMAL(12, 2) NOT NULL,
     reason            VARCHAR NOT NULL
 );
+CREATE TABLE fact_shipments (
+    shipment_key      INTEGER PRIMARY KEY,
+    sales_key         INTEGER NOT NULL REFERENCES fact_sales (sales_key),
+    ship_date_key     INTEGER NOT NULL REFERENCES dim_date (date_key),
+    carrier           VARCHAR NOT NULL,
+    units_shipped     INTEGER NOT NULL,
+    shipping_cost     DECIMAL(10, 2) NOT NULL
+);
+CREATE TABLE stg_customer_feedback (
+    feedback_id       INTEGER PRIMARY KEY,
+    customer_key      INTEGER REFERENCES dim_customer (customer_key),
+    submitted_date    DATE NOT NULL,
+    city_raw          VARCHAR NOT NULL,
+    topic             VARCHAR NOT NULL,
+    rating            INTEGER
+);
 """
 
 # Business descriptions. They are stored as SQL COMMENTs in the database and become part of
@@ -95,6 +111,11 @@ TABLE_COMMENTS = {
     "fact_sales": "One row per sale line: one product bought by one customer in one store on "
     "one day. Grain: sale line (there is no separate order id).",
     "fact_returns": "One row per returned sale line. Joins to fact_sales on sales_key.",
+    # v2 (messier) tables, used by evals/cases_v2.json
+    "fact_shipments": "One row per shipment. A sale line can be split into several shipments "
+    "(partial deliveries), so one fact_sales row can match many rows here.",
+    "stg_customer_feedback": "Raw customer feedback from a web form, loaded as-is (not cleaned): "
+    "free-text fields are typed by customers.",
 }
 COLUMN_COMMENTS = {
     "dim_date.date_key": "Surrogate key in YYYYMMDD form, e.g. 20240315.",
@@ -112,6 +133,13 @@ COLUMN_COMMENTS = {
     "fact_returns.refund_amount": "Money refunded to the customer (USD).",
     "fact_returns.reason": "Why it was returned: Damaged, Wrong item, Not as described, "
     "Changed mind.",
+    "fact_shipments.units_shipped": "Units in this shipment; the shipments of a sale line add up "
+    "to fact_sales.quantity.",
+    "fact_shipments.shipping_cost": "What the carrier charged us for this shipment (USD).",
+    "stg_customer_feedback.customer_key": "NULL when the feedback was sent without logging in.",
+    "stg_customer_feedback.city_raw": "City as typed by the customer.",
+    "stg_customer_feedback.topic": "Topic picked or typed by the customer.",
+    "stg_customer_feedback.rating": "1 (bad) to 5 (great); NULL when the customer skipped it.",
 }
 
 COUNTRIES = {
@@ -338,7 +366,7 @@ def generate(seed: int = SEED) -> dict[str, list[tuple]]:
             )
             return_key += 1
 
-    return {
+    data = {
         "dim_date": dates,
         "dim_customer": customers,
         "dim_product": products,
@@ -346,6 +374,68 @@ def generate(seed: int = SEED) -> dict[str, list[tuple]]:
         "fact_sales": sales,
         "fact_returns": returns,
     }
+    # The v2 tables use their own random stream, so adding them left every v1 row unchanged.
+    data.update(_generate_v2(_Rng(seed + 1000), data))
+    return data
+
+
+CARRIERS = {"DHL": 14.0, "UPS": 12.5, "FedEx": 13.0, "Israel Post": 6.5}  # base cost per shipment
+TOPICS = ["Delivery", "Product quality", "Price", "Support", "Website", "Returns"]
+
+
+def _messy(text: str, rng: _Rng) -> str:
+    """How people type: mostly fine, sometimes lowercase, CAPS with a stray space, or hyphens."""
+    x = rng.random()
+    if x < 0.6:
+        return text
+    if x < 0.75:
+        return text.lower()
+    if x < 0.9:
+        return text.upper() + " "
+    return text.replace(" ", "-") if " " in text else text.lower()
+
+
+def _generate_v2(rng: _Rng, data: dict[str, list[tuple]]) -> dict[str, list[tuple]]:
+    date_by_key = {d[0]: d[1] for d in data["dim_date"]}
+    shipments, key = [], 1
+    for sale in data["fact_sales"]:
+        sales_key, date_key, qty = sale[0], sale[1], sale[5]
+        parts = 1 if qty == 1 or rng.random() < 0.7 else min(qty, rng.int(2, 3))
+        remaining = qty
+        for i in range(parts):
+            units = remaining if i == parts - 1 else rng.int(1, remaining - (parts - 1 - i))
+            remaining -= units
+            carrier = rng.pick(list(CARRIERS))
+            ship_date = min(date_by_key[date_key] + dt.timedelta(days=rng.int(0, 5)), END)
+            cost = _money(CARRIERS[carrier] + units * (1.5 + rng.random()))
+            shipments.append(
+                (key, sales_key, int(ship_date.strftime("%Y%m%d")), carrier, units, cost)
+            )
+            key += 1
+
+    feedback = []
+    customers = data["dim_customer"]
+    all_cities = [c for cities in COUNTRIES.values() for c in cities]
+    for fid in range(1, 1501):
+        customer = customers[rng.int(0, len(customers) - 1)]
+        linked = rng.random() >= 0.08
+        city = customer[3] if linked else rng.pick(all_cities)
+        day = START + dt.timedelta(days=rng.int(0, (END - START).days))
+        # Unhappy topics get lower ratings, so averages differ by topic.
+        topic = rng.pick(TOPICS)
+        base = {"Delivery": 2.6, "Returns": 2.9, "Price": 3.2}.get(topic, 3.8)
+        rating = max(1, min(5, round(base + (rng.random() - 0.5) * 3)))
+        feedback.append(
+            (
+                fid,
+                customer[0] if linked else None,
+                day,
+                _messy(city, rng),
+                _messy(topic, rng),
+                None if rng.random() < 0.15 else rating,
+            )
+        )
+    return {"fact_shipments": shipments, "stg_customer_feedback": feedback}
 
 
 def build(db_path: Path | str = DEFAULT_DB_PATH, seed: int = SEED) -> Path:

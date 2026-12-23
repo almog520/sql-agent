@@ -24,6 +24,11 @@ on:
         type: choice
         options: [prompt, tools]
         default: prompt
+      cases:
+        description: "Test set: v1 (clean) or v2 (messy data, traps, unanswerable)"
+        type: choice
+        options: [v1, v2]
+        default: v1
       limit:
         description: "Only the first N cases (empty = all)"
         required: false
@@ -66,8 +71,9 @@ jobs:
           MODE: ${{ inputs.mode }}
           SCHEMA_MODE: ${{ inputs.schema_mode }}
           LIMIT: ${{ inputs.limit }}
+          CASES: ${{ inputs.cases }}
         run: |
-          args=(--provider "$PROVIDER" --mode "$MODE" --schema-mode "$SCHEMA_MODE")
+          args=(--provider "$PROVIDER" --mode "$MODE" --schema-mode "$SCHEMA_MODE" --cases "$CASES")
           [ -n "$MODEL" ] && args+=(--model "$MODEL")
           [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
           sql-agent eval "${args[@]}"
@@ -86,5 +92,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add evals/results
-          git diff --cached --quiet || git commit -m "Update eval results (${{ inputs.provider }}, ${{ inputs.mode }})"
+          git diff --cached --quiet || git commit -m "Update eval results (${{ inputs.provider }}, ${{ inputs.mode }}, ${{ inputs.cases }})"
           git push

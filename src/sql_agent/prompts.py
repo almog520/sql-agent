@@ -34,7 +34,8 @@ The schema is not shown here: use list_tables and describe_table to discover it.
 ONE_SHOT_SYSTEM = """\
 You translate questions into a single DuckDB SQL SELECT query over this retail warehouse.
 "Revenue" means SUM(fact_sales.revenue). "Profit" means revenue - cost. Years/months come from \
-dim_date. Return only the SQL in a ```sql code block, nothing else.
+dim_date. If the question cannot be answered from this data, return SELECT NULL. \
+Return only the SQL in a ```sql code block, nothing else.
 
 Schema:
 {schema}"""
