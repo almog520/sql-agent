@@ -134,12 +134,15 @@ def validate_sql(sql: str, allowed_tables: set[str]) -> Validation:
         schema = (table.db or "").lower()
         if table.catalog or schema not in ("", "main"):
             return Validation(
-                False, f"Only the main schema is available, got {table.sql(dialect=DIALECT)}."
+                False,
+                f"Only the main schema is available, got {table.sql(dialect=DIALECT)}. "
+                f"Catalog queries are blocked: use the list_tables and describe_table tools.",
             )
         if name not in allowed and name not in cte_names:
             return Validation(
                 False,
-                f"Unknown table '{table.name}'. Available tables: {', '.join(sorted(allowed))}.",
+                f"Unknown table '{table.name}'. Available tables: {', '.join(sorted(allowed))}. "
+                f"Use describe_table to see a table's columns.",
             )
 
     return Validation(True, sql=root.sql(dialect=DIALECT))
