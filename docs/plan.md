@@ -13,6 +13,7 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
 | M5 | Self-correction | Feedback from errors and checks | Fake-LLM test: bad SQL → error → fixed SQL → answer | ✅ |
 | M6 | Evals: test set + scorer + one-shot baseline | Evals, execution accuracy, ablations | 25 cases, gold SQL verified by tests; report written to `evals/results/` | ✅ 25/25 on gemini-3.1-flash-lite (eval saturated) |
 | M7 | README for interviews | Communicating trade-offs | Diagram, how to run, eval table, trade-offs | ✅ |
+| M8 | Local web UI | Thin UI over a CLI, localhost security | `sql-agent ui` runs evals and questions, shows logs and reports | ✅ |
 
 ## Next steps (after the first real eval run)
 
@@ -30,7 +31,7 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
    and its score in the README — this "iteration log" is the strongest interview story.
 3. **Ablations**: agent vs one-shot; schema in prompt vs discovered with tools; Gemini vs Claude.
 4. Stretch ideas (pick one): schema retrieval for big warehouses (embed table descriptions, give
-   the LLM only the top-k tables); a small web UI (Streamlit); point the agent at a SQL Server
+   the LLM only the top-k tables); point the agent at a SQL Server
    copy of a real warehouse via a read-only login; LLM-as-judge for the text answer.
 
 ## Decisions log

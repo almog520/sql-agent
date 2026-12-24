@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sql-agent</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6f7, #14191c);
+    --panel: light-dark(#fff, #1c2327);
+    --line: light-dark(#d5dcdf, #334047);
+    --text: light-dark(#182125, #e6ecee);
+    --muted: light-dark(#56656c, #9aabb2);
+    --accent: light-dark(#0b6e75, #5cc4cb);
+    --on-accent: light-dark(#fff, #0d2022);
+    --good: light-dark(#1b7340, #6fce93);
+    --bad: light-dark(#b3322b, #f08d85);
+    --warn-bg: light-dark(#fff3d6, #3a2f14);
+    --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; padding: 16px 24px; }
+  h1 { font: 600 18px var(--mono); margin: 0; }
+  h2 { font-size: 15px; margin: 0; }
+  header span, .muted { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; padding: 0 24px 32px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); padding: 0 12px 24px; } header { padding: 12px; } }
+  section, form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+  form { display: grid; gap: 14px; }
+  label.f { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+  label.c { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  input:not([type=checkbox], [type=radio]), select, textarea { width: 100%; font: inherit; font-weight: 400; padding: 7px 9px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  textarea { min-height: 84px; resize: vertical; }
+  button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button.small { padding: 3px 9px; font-size: 13px; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .tabs label { text-align: center; padding: 7px; font-weight: 600; cursor: pointer; }
+  .tabs input { position: absolute; opacity: 0; }
+  .tabs label:has(:checked) { background: var(--accent); color: var(--on-accent); }
+  .tabs label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -4px; }
+  .note { background: var(--warn-bg); border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+  .error { color: var(--bad); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+  code, pre { font-family: var(--mono); font-size: 12.5px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 12px 0 0; overflow: auto; max-height: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+  progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
+  #case-list { max-height: 240px; overflow: auto; display: grid; gap: 6px; margin-top: 8px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; }
+  th, td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  details.case { border-bottom: 1px solid var(--line); padding: 7px 0; }
+  summary { cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><h1>sql-agent</h1><span id="keys"></span></header>
+<main>
+  <form id="form">
+    <div class="tabs">
+      <label><input type="radio" name="kind" value="eval" checked>Run eval</label>
+      <label><input type="radio" name="kind" value="ask">Ask a question</label>
+    </div>
+
+    <label class="f" data-for="ask">Question
+      <textarea name="question" placeholder="Which store had the highest revenue in Q4 2024?"></textarea>
+    </label>
+    <label class="f" data-for="eval">Test set
+      <select name="cases">
+        <option value="v1">v1: clean questions</option>
+        <option value="v2">v2: messy data, traps, unanswerable</option>
+      </select>
+    </label>
+    <label class="f">Provider
+      <select name="provider">
+        <option value="gemini">Gemini (free tier)</option>
+        <option value="claude">Claude (paid)</option>
+      </select>
+    </label>
+    <label class="f">Model
+      <input name="model" placeholder="Provider default" autocomplete="off" spellcheck="false">
+    </label>
+    <div class="pair">
+      <label class="f">Mode
+        <select name="mode"><option value="agent">Agent loop</option><option value="oneshot">One-shot baseline</option></select>
+      </label>
+      <label class="f">Schema
+        <select name="schema_mode"><option value="prompt">In the prompt</option><option value="tools">Found with tools</option></select>
+      </label>
+      <label class="f">Max steps <input name="max_steps" type="number" min="1" value="10"></label>
+      <label class="f" data-for="eval">First N cases <input name="limit" type="number" min="1" placeholder="All"></label>
+    </div>
+    <details data-for="eval">
+      <summary>Pick cases <span class="muted" id="picked"></span></summary>
+      <div id="case-list"></div>
+    </details>
+
+    <label class="c note" id="paid" hidden><input type="checkbox" name="confirm_paid"><span>Claude charges for every call. I accept the cost of this run.</span></label>
+    <div class="note" id="nokey" hidden></div>
+    <div class="error" id="error" role="alert"></div>
+    <button class="primary" id="go">Run eval</button>
+    <button type="button" class="small" id="rebuild">Rebuild warehouse</button>
+  </form>
+
+  <div class="right">
+    <section>
+      <div class="row">
+        <h2 id="state" role="status">No run yet</h2>
+        <button id="stop" hidden>Stop run</button>
+      </div>
+      <code class="muted" id="command"></code>
+      <progress id="bar" hidden aria-label="Eval progress"></progress>
+      <pre id="log" hidden tabindex="0" aria-label="Run log"></pre>
+    </section>
+
+    <section id="detail" hidden></section>
+
+    <section>
+      <div class="row"><h2>Reports</h2>
+      <span class="muted">Your runs stay on this computer. “Make official” replaces the matching file in evals/results.</span></div>
+      <div class="scroll"><table>
+        <thead><tr><th>When</th><th>Set</th><th>Model</th><th>Mode</th><th>Accuracy</th><th></th></tr></thead>
+        <tbody id="reports"></tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const form = $("form"), f = form.elements;
+let info, log = [], runId = null, running = false;
+
+// All text goes in through textContent: logs and model answers are untrusted.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, body && {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach sql-agent. Is `sql-agent ui` still running?");
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+const guard = fn => async (...args) => {
+  $("error").textContent = "";
+  try { await fn(...args); } catch (e) { $("error").textContent = e.message; }
+};
+
+function showCases() {
+  $("case-list").replaceChildren(...info.cases[f.cases.value].map(c =>
+    el("label", {className: "c", title: c.question},
+      el("input", {type: "checkbox", value: c.id}),
+      el("span", {}, c.id, " ", el("span", {className: "muted", textContent: c.difficulty})))));
+}
+
+const pickedIds = () => [...$("case-list").querySelectorAll(":checked")].map(i => i.value);
+
+function refreshForm() {
+  const kind = f.kind.value, provider = f.provider.value;
+  form.querySelectorAll("[data-for]").forEach(n => n.hidden = n.dataset.for !== kind);
+  $("paid").hidden = provider !== "claude";
+  const keyName = provider === "claude" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY";
+  $("nokey").hidden = info.keys[provider];
+  $("nokey").textContent = `No ${keyName} found. Add a line ${keyName}=... to the .env file in the project folder. No restart needed.`;
+  $("keys").textContent = Object.entries(info.keys).map(([p, ok]) => `${p} key: ${ok ? "found" : "missing"}`).join(" · ");
+  const n = pickedIds().length;
+  $("picked").textContent = n ? `(${n} picked)` : "(all)";
+  $("go").textContent = kind === "eval" ? "Run eval" : "Ask";
+  $("go").disabled = running || !info.keys[provider];
+  $("rebuild").disabled = running;
+}
+
+function showRun(run) {
+  if (run.status === "idle") return;
+  if (run.id !== runId) { runId = run.id; log = []; }
+  log = log.slice(0, run.since).concat(run.lines);
+  running = run.status === "running";
+  const names = {running: "Running", done: "Finished", failed: "Failed", stopped: "Stopped"};
+  // `ask` exits with an error code when the agent declines, which can be the right answer.
+  const title = run.kind === "ask" && run.status === "failed" ? "Ended without a confirmed answer" : names[run.status];
+  $("state").textContent = `${title} · ${Math.floor(run.seconds / 60)}m ${run.seconds % 60}s`;
+  $("stop").hidden = !running;
+  $("command").textContent = run.command;
+
+  const marks = log.map(l => l.match(/^\[(\d+)\/(\d+)\] (PASS|FAIL)?/)).filter(Boolean);
+  $("bar").hidden = run.kind !== "eval" || !marks.length;
+  if (marks.length) {
+    $("bar").max = +marks[0][2];
+    $("bar").value = marks.filter(m => m[3]).length;
+  }
+  const box = $("log"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.hidden = false;
+  if (run.lines.length || !log.length) {
+    box.replaceChildren(...log.flatMap(l => [el("span", {
+      textContent: l,
+      className: /^\[\d+\/\d+\] PASS|^Answer:|^Accuracy:/.test(l) ? "good" : /^\[\d+\/\d+\] FAIL|^error|^\[tool_error/.test(l) ? "bad" : "",
+    }), "\n"]));
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  refreshForm();
+}
+
+let timer;
+async function poll() {
+  clearTimeout(timer);
+  const wasRunning = running;
+  try {
+    showRun(await api(`/api/run?since=${log.length}`));
+    if (wasRunning) $("error").textContent = "";
+  } catch (e) {
+    $("error").textContent = e.message;
+  }
+  if (wasRunning && !running) await showReports();
+  if (running) timer = setTimeout(poll, 1000);
+}
+
+const start = guard(async params => {
+  log = [];
+  showRun(await api("/api/run", params));
+  poll();
+});
+
+async function showReports() {
+  const reports = await api("/api/reports");
+  $("reports").replaceChildren(...reports.map(r => {
+    const when = r.official ? r.date : r.sort.replace(/^runs\/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*/, "$1-$2-$3 $4:$5");
+    const actions = el("div", {className: "row"},
+      el("button", {className: "small", textContent: "Details", onclick: guard(() => showDetail(r.id))}));
+    if (r.official) actions.append(el("span", {className: "muted", textContent: "Official"}));
+    if (r.can_publish) actions.append(el("button", {className: "small", textContent: "Make official", onclick: guard(async () => {
+      if (!confirm("Replace the official report for this model, mode and test set?")) return;
+      await api("/api/publish", {id: r.id});
+      await showReports();
+    })}));
+    return el("tr", {},
+      el("td", {className: "n", textContent: when}),
+      el("td", {textContent: r.case_set}),
+      el("td", {textContent: r.model}),
+      el("td", {textContent: r.mode + (r.schema_mode === "tools" ? ", schema via tools" : "")}),
+      el("td", {className: "n", textContent: `${r.accuracy}% (${r.passed}/${r.cases})`}),
+      el("td", {}, actions));
+  }));
+}
+
+async function showDetail(id) {
+  const r = await api(`/api/report?id=${encodeURIComponent(id)}`);
+  const failed = r.results.filter(c => !c.correct);
+  const head = el("div", {className: "row"},
+    el("h2", {textContent: `${r.case_set || "v1"} · ${r.model} · ${r.mode} · ${r.accuracy}%`}));
+  if (failed.length) head.append(el("button", {className: "small", textContent: `Pick the ${failed.length} failed`, onclick: () => {
+    f.kind.value = "eval";
+    f.cases.value = r.case_set || "v1";
+    f.mode.value = r.mode;
+    f.schema_mode.value = r.schema_mode;
+    f.limit.value = "";
+    showCases();
+    const ids = new Set(failed.map(c => c.id));
+    $("case-list").querySelectorAll("input").forEach(i => i.checked = ids.has(i.value));
+    $("case-list").parentElement.open = true;
+    refreshForm();
+    form.scrollIntoView({behavior: "smooth"});
+  }}));
+  head.append(el("button", {className: "small", textContent: "Close", onclick: () => $("detail").hidden = true}));
+  $("detail").replaceChildren(head,
+    el("p", {className: "muted", textContent: `${r.avg_steps} steps and ${r.avg_seconds}s per question · ${r.total_input_tokens.toLocaleString()} tokens in, ${r.total_output_tokens.toLocaleString()} out`}),
+    ...r.results.map(c => el("details", {className: "case", open: !c.correct},
+      el("summary", {}, el("strong", {className: c.correct ? "good" : "bad", textContent: c.correct ? "Pass " : "Fail "}), c.id, " ",
+        el("span", {className: "muted", textContent: `${c.difficulty}, ${c.steps} steps`})),
+      el("p", {textContent: c.question}),
+      el("p", {textContent: `Answer: ${c.answer || "(none)"}`}),
+      ...(c.note ? [el("p", {className: "bad", textContent: c.note})] : []),
+      el("pre", {textContent: c.sql || "(no SQL)"}),
+      ...(c.trace?.length ? [el("details", {}, el("summary", {className: "muted", textContent: "Trace"}), el("pre", {textContent: c.trace.join("\n\n")}))] : []))));
+  $("detail").hidden = false;
+  $("detail").scrollIntoView({behavior: "smooth"});
+}
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const params = Object.fromEntries(new FormData(form));
+  params.confirm_paid = f.confirm_paid.checked;
+  params.ids = pickedIds();
+  f.confirm_paid.checked = false; // confirm each paid run
+  start(params);
+});
+form.addEventListener("change", guard(async e => {
+  if (e.target === f.cases) showCases();
+  refreshForm();
+}));
+$("rebuild").onclick = () => start({kind: "build-warehouse"});
+$("stop").onclick = guard(async () => { await api("/api/stop", {}); poll(); });
+// Coming back to the tab re-checks the keys, e.g. after editing .env.
+window.addEventListener("focus", guard(async () => {
+  Object.assign(info, {keys: (await api("/api/status")).keys});
+  refreshForm();
+}));
+
+guard(async () => {
+  info = await api("/api/status");
+  showCases();
+  refreshForm();
+  await showReports();
+  await poll();
+})();
+</script>
+</body>
+</html>

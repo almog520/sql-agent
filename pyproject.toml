@@ -24,6 +24,9 @@ sql-agent = "sql_agent.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+sql_agent = ["ui.html"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

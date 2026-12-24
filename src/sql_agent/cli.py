@@ -1,31 +1,18 @@
-"""Command line: `sql-agent build-warehouse | schema | ask | eval`."""
+"""Command line: `sql-agent build-warehouse | schema | ask | eval | ui`."""
 
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
 from . import evals, schema, warehouse
 from .agent import SQLAgent, one_shot
+from .dotenv import load_dotenv
 from .tools import format_result
 
 
-def _load_dotenv(path: Path = Path(".env")) -> None:
-    """Minimal .env loader (KEY=VALUE lines) so keys never need to be typed in commands."""
-    if not path.exists():
-        return
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            key, _, value = line.partition("=")
-            if value.strip():
-                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
-
-def main(argv: list[str] | None = None) -> int:
-    _load_dotenv()
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sql-agent", description=__doc__)
     p.add_argument("--db", default=str(warehouse.DEFAULT_DB_PATH), help="DuckDB file")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -43,9 +30,26 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--limit", type=int, help="only the first N cases")
     ev.add_argument("--ids", help="comma-separated case ids")
     ev.add_argument("--cases", default="v1", help="case set: v1 (clean), v2 (messy) or a path")
+    ev.add_argument("--out", type=Path, default=evals.RESULTS_DIR, help="report folder")
     _llm_args(ev)
 
-    args = p.parse_args(argv)
+    ui = sub.add_parser("ui", help="open a local web page to run all of this with a form")
+    ui.add_argument("--port", type=int, default=8501)
+    ui.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    if args.cmd == "ui":
+        from .ui import serve
+
+        # Before load_dotenv on purpose: each run reads .env itself, so a key you add or fix
+        # while the page is open works on the next run.
+        return serve(args.db, args.port, open_browser=not args.no_browser)
+
+    load_dotenv()
 
     if args.cmd == "build-warehouse":
         path = warehouse.build(args.db)
@@ -112,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
             max_steps=args.max_steps,
             case_set=args.cases,
         )
-        json_path, md_path = evals.write_report(summary)
+        json_path, md_path = evals.write_report(summary, args.out)
         print(f"\nAccuracy: {summary['accuracy']}%  ({summary['accuracy_by_difficulty']})")
         print(f"Report: {md_path}  details: {json_path}")
         if all(r["status"] == "error" for r in summary["results"]):
