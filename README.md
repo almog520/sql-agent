@@ -57,6 +57,7 @@ until `final_answer` passes validation or the step budget runs out.
 | `agent.py` | The agent loop and the one-shot baseline |
 | `llm/` | `base.py` neutral types; `gemini_llm.py`, `anthropic_llm.py` adapters; `fake.py` for tests |
 | `evals.py` | Runs `evals/cases.json`, scores execution accuracy, writes reports |
+| `ui.py`, `ui.html` | Local web page that starts the same CLI commands and shows logs and reports |
 
 ## How to run
 
@@ -77,8 +78,19 @@ sql-agent eval                                 # full eval → evals/results/
 sql-agent eval --mode oneshot                  # baseline: one LLM call, no tools, no retries
 sql-agent eval --schema-mode tools             # schema discovered via tools, not in prompt
 
-pytest -q                                      # 98 offline tests, no API key needed
+sql-agent ui                                   # all of this from a web page (see below)
+
+pytest -q                                      # 215 offline tests, no API key needed
 ```
+
+### Web UI
+
+`sql-agent ui` opens a local page (http://127.0.0.1:8501) with a form for every parameter of
+the eval workflow, plus questions to the agent. It shows the live log and progress, can stop a
+run, and lists all reports with each case's SQL and trace. "Pick the failed" selects the failed
+cases for a quick re-run. UI runs are kept in `evals/results/runs/` (git-ignored); **Make
+official** copies a complete run to `evals/results/`. It reads the API key from `.env`, and
+asks for confirmation before each paid Claude run.
 
 Or without a local setup: add the key as a repository secret (`GEMINI_API_KEY`) and run
 **Actions → eval → Run workflow**. The report appears in the job summary and is committed to
@@ -205,6 +217,7 @@ Per-case reports: [`evals/results/`](evals/results/).
 | **Synthetic, seeded data** | Stable gold answers; anyone can rebuild it in 1 s | Less messy than real data (no NULLs or duplicate keys); next step is a real warehouse copy |
 | **Provider-neutral adapters**, raw turn replayed unchanged | Compare models on identical logic; keeps provider-specific hidden state (thinking blocks, thought signatures) intact | Small adapter per provider |
 | **Gemini free tier by default** | Free to iterate; throttled + retried for free-tier rate limits | Claude is supported for comparison (paid) |
+| **UI starts the CLI as a child process**, standard library only | One code path; runs can be stopped; no web framework to install | Polling and plain HTML; Streamlit is quicker to write but re-runs the script on every click, which suits long jobs badly |
 | **Offline tests with a scripted fake LLM** | CI is free, fast, deterministic; tests the loop, safety and the eval itself | Real-model quality is only measured by the eval workflow |
 
 ## What I'd do next
@@ -212,7 +225,6 @@ Per-case reports: [`evals/results/`](evals/results/).
 1. Error analysis on failed eval cases → fix the biggest category → re-run (keep an iteration log here).
 2. Schema retrieval for large warehouses; ablation vs full schema.
 3. Point it at a SQL Server warehouse through a read-only login (`db_datareader`), using the same validator with the `tsql` dialect.
-4. Small UI (Streamlit) showing the trace: SQL tried, errors, fixes.
 
 ## Learning notes
 
@@ -224,4 +236,5 @@ Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](
 [evals](docs/lessons/05-evals.md) ·
 [hard eval cases](docs/lessons/06-hard-eval-cases.md) ·
 [grounded answers](docs/lessons/07-grounded-answers.md) ·
-[checks in tools](docs/lessons/08-checks-in-tools.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
+[checks in tools](docs/lessons/08-checks-in-tools.md) ·
+[local UI](docs/lessons/09-local-ui.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).

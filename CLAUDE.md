@@ -43,6 +43,8 @@ src/sql_agent/
   prompts.py      system prompts (agent mode and one-shot baseline)
   evals.py        run the test set, compare results, write reports
   cli.py          `sql-agent` command line
+  ui.py, ui.html  local web page (`sql-agent ui`): starts CLI commands, shows logs and reports
+  dotenv.py       read keys from `.env`
   llm/            base.py (neutral message types), gemini_llm.py, anthropic_llm.py, fake.py
 evals/cases.json  eval set v1: clean questions (question, gold SQL, difficulty, tags)
 evals/cases_v2.json eval set v2: messy data, traps (naive_sql), unanswerable questions
@@ -62,6 +64,7 @@ sql-agent schema                     # print the schema context the LLM sees
 export GEMINI_API_KEY=...            # or ANTHROPIC_API_KEY with --provider claude
 sql-agent ask "Top 3 product categories by revenue in 2024?" -v
 sql-agent eval --provider gemini     # writes evals/results/
+sql-agent ui                         # the same, from a local web page
 ```
 
 ## How to test
@@ -72,7 +75,7 @@ pytest -q
 ```
 
 Tests must never call a real LLM or need a key: use `llm/fake.py` (`ScriptedLLM`).
-Real-model evals run only via `sql-agent eval` locally or the manual `eval.yml` workflow.
+Real-model evals run only via `sql-agent eval` / `sql-agent ui` locally or the manual `eval.yml` workflow.
 
 ## Conventions
 
@@ -85,6 +88,8 @@ Real-model evals run only via `sql-agent eval` locally or the manual `eval.yml` 
   helpful message so the model can self-correct; only programming bugs raise.
 - **The warehouse is deterministic** (seed 42). If you change the generator, re-check every
   gold query in both eval sets (`pytest tests/test_evals.py`).
+- **The UI has no logic of its own for runs**: `ui.py` only builds `sql-agent` arguments from
+  allow-listed values and starts them without a shell. Keep its Host and JSON checks.
 - Eval cases: unambiguous questions, gold SQL that runs, a non-empty result. A trap case
   carries `naive_sql` (the plausible wrong query) and a test proves it scores as wrong.
 - Type hints everywhere; small functions; docstrings explain *why*.
