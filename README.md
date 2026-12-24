@@ -107,6 +107,7 @@ order; extra columns allowed).
 |---|---|---|---|---|---|---|---|
 | Agent · `gemini-3.1-flash-lite` (free tier) · schema in prompt · 2026-12-22 | **100%** (25/25) | 100% | 100% | 100% | 2.16 | 0 → 0 | 92.9k / 6.2k |
 | One-shot baseline · same model · 2026-12-23 | **100%** (25/25) | 100% | 100% | 100% | 1 | n/a | 26.5k / 2.1k |
+| Agent · iteration 2 (checks in tools) · 2026-12-24 | **100%** (25/25) | 100% | 100% | 100% | 2.48 | 0 → 0 | 142.7k / 6.6k |
 
 **How to read this honestly:** 100% means *this test set is too easy for this model*, not
 that the agent is perfect. The schema is clean and fully documented, the questions are
@@ -155,6 +156,7 @@ One-shot error analysis (4 failures, two causes):
 
 | Agent · `gemini-3.1-flash-lite` · 2026-12-23 | **71%** (10/14) | 100% | 83% | 57% | 3.43 | 2 → 1 | 104.5k / 3.1k |
 | Agent · iteration 1 (prompt rules + answer check) | **79%** (11/14) | 100% | 83% | 71% | 3.57 | 2 → 2 | 115.8k / 3.4k |
+| Agent · iteration 2 (checks in tools) · 2026-12-24 | **93%** (13/14) | 100% | 100% | 86% | 4.14 | 3 → 2 | 144.4k / 4.6k |
 
 **The agent loop did not beat one-shot** (same 71%, ~5× the input tokens). Case by case:
 - **Won 1:** distinct cities. It explored the values first and normalized the hyphen.
@@ -200,7 +202,11 @@ Before running any model, I measured its precision. On 39 gold queries and about
 queries from past runs, the fan-out check raised **0 false alarms** and flagged **all 4**
 real wrong answers. A first version had 3 false alarms
 (`SUM(CASE WHEN d.year = 2024 THEN revenue END)` reads `d.year` but doesn't sum it), and
-tests now prevent that from coming back. _Results: next run._
+tests now prevent that from coming back.
+
+Result (one run per set): **v2 93% (13/14)**, up from 79%, with Tel Aviv and both fan-out cases
+fixed. **v1 stayed at 100%**, but used about 54% more input tokens than the first agent version.
+The one v2 miss is the unanswerable marketing question, which passed in earlier runs.
 
 Per-case reports: [`evals/results/`](evals/results/).
 
