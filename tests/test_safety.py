@@ -55,3 +55,11 @@ def test_blocks_unsafe_or_invalid_sql(sql, expected):
 def test_error_lists_available_tables_to_help_self_correction():
     result = validate_sql("SELECT * FROM sales", TABLES)
     assert "fact_sales" in result.error
+
+
+def test_catalog_queries_point_to_the_schema_tools():
+    """Eval v2: the agent spent 4 of 8 steps trying information_schema and sqlite_master."""
+    allowed = {"fact_sales"}
+    for sql in ("SELECT * FROM information_schema.tables", "SELECT name FROM sqlite_master"):
+        v = validate_sql(sql, allowed)
+        assert not v.ok and "describe_table" in v.error

@@ -206,7 +206,11 @@ tests now prevent that from coming back.
 
 Result (one run per set): **v2 93% (13/14)**, up from 79%, with Tel Aviv and both fan-out cases
 fixed. **v1 stayed at 100%**, but used about 54% more input tokens than the first agent version.
-The one v2 miss is the unanswerable marketing question, which passed in earlier runs.
+The one v2 miss is the unanswerable marketing question, which passed in earlier runs. Its
+trace shows a **timeout**, not a wrong answer: Gemini returned 503/504 errors during it (the
+retry waits count toward the 5-minute budget), and the agent spent 4 of its 8 steps trying to
+list tables through `information_schema` and `sqlite_master`, which the safety layer blocks.
+Fix: those error messages now point to the `list_tables` / `describe_table` tools.
 
 Per-case reports: [`evals/results/`](evals/results/).
 
