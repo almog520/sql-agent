@@ -25,7 +25,7 @@ milestone teaches one GenAI/agent concept (see `docs/lessons/`).
    metric definitions, unanswerable). One-shot: 71%. Agent: also 71% (explores too rarely, misses fan-out).
    Iteration 1 (prompt rules, answer check, traces): v2 71% → 79%. Fan-out and the
    biased Tel Aviv search still fail. Iteration 2 built (checks.py: fan-out + value
-   linking in the tools). ⏳ Re-run v2, then v1 to check that nothing got worse.
+   linking in the tools): v2 79% → 93%, v1 still 100% with ~54% more input tokens. Left: `unans_marketing`.
 2. **Error analysis**: read the failed cases, group them (wrong join, wrong filter, ambiguity…),
    fix the biggest group (prompt, schema descriptions, or a new tool), re-run. Record each change
    and its score in the README — this "iteration log" is the strongest interview story.
