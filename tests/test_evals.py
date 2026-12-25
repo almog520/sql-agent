@@ -119,3 +119,35 @@ def test_eval_stops_after_two_api_errors_in_a_row(con):
     summary = evals.run_eval(BrokenLLM(), con, evals.load_cases(), progress=lambda *_: None)
     assert summary["cases"] == 2
     assert all(r["status"] == "error" for r in summary["results"])
+
+
+# ---------------------------------------------------------------- repeated runs
+
+
+def _run(results):
+    rows = [
+        evals.CaseResult(cid, "hard", "q", ok, status, 2, 2, 0, 10, 1, 1.0, "SELECT 1", "a")
+        for cid, ok, status in results
+    ]
+    return evals.summarize(rows, "fake", "agent", "prompt", "v2")
+
+
+def test_repeats_report_mean_range_and_flaky_cases(tmp_path):
+    runs = [
+        _run([("a", True, "ok"), ("b", True, "ok"), ("c", False, "ok")]),
+        _run([("a", True, "ok"), ("b", False, "timeout"), ("c", False, "ok")]),
+        _run([("a", True, "ok"), ("b", True, "ok"), ("c", False, "ok")]),
+    ]
+    s = evals.summarize_repeats(runs)
+    assert s["repeats"] == 3 and s["accuracy_runs"] == [66.7, 33.3, 66.7]
+    assert s["accuracy"] == 55.6 and (s["accuracy_min"], s["accuracy_max"]) == (33.3, 66.7)
+    assert s["always_pass"] == ["a"] and s["flaky"] == ["b"] and s["always_fail"] == ["c"]
+    # A timeout is a different problem from a wrong answer, so they're counted apart.
+    assert s["per_case"]["b"]["failures"] == ["timeout"]
+    assert s["per_case"]["c"]["failures"] == ["wrong answer"] * 3
+
+    json_path, md_path = evals.write_report(s, tmp_path)
+    assert json_path.name == "fake-agent-v2-x3.json"  # doesn't overwrite the single-run report
+    md = md_path.read_text()
+    assert "× 3 runs" in md and "| b | hard | 2/3 | 1× timeout |" in md
+    assert "| a |" not in md  # cases that always pass are left out of the table

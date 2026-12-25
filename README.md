@@ -212,6 +212,11 @@ retry waits count toward the 5-minute budget), and the agent spent 4 of its 8 st
 list tables through `information_schema` and `sqlite_master`, which the safety layer blocks.
 Fix: those error messages now point to the `list_tables` / `describe_table` tools.
 
+**How much of this is noise?** With 14 cases, one case moves the score by 7 points, and the
+miss above passed in earlier runs. So `sql-agent eval --repeat N` runs the set N times and
+reports the mean, the range, and which cases are **flaky**, with timeouts counted apart from
+wrong answers ([lesson 10](docs/lessons/10-run-variance.md)). _v2 × 3: next run._
+
 Per-case reports: [`evals/results/`](evals/results/).
 
 ## Design trade-offs (talking points)
@@ -247,4 +252,5 @@ Each concept has a short lesson with an example and a quiz in [`docs/lessons/`](
 [hard eval cases](docs/lessons/06-hard-eval-cases.md) ·
 [grounded answers](docs/lessons/07-grounded-answers.md) ·
 [checks in tools](docs/lessons/08-checks-in-tools.md) ·
-[local UI](docs/lessons/09-local-ui.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).
+[local UI](docs/lessons/09-local-ui.md) ·
+[run variance](docs/lessons/10-run-variance.md). Plan and decisions: [`docs/plan.md`](docs/plan.md).

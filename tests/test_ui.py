@@ -199,3 +199,16 @@ def test_read_dotenv(tmp_path):
     env.write_text('# comment\nA=1\nB="two"\nEMPTY=\n')
     assert read_dotenv(env) == {"A": "1", "B": "two"}
     assert read_dotenv(tmp_path / "missing") == {}
+
+
+def test_repeat_reports_are_listed_and_shown_as_one_list(tmp_path, monkeypatch):
+    rows = [
+        evals.CaseResult("a", "hard", "q", ok, "ok", 2, 2, 0, 10, 1, 1.0, "SELECT 1", "x")
+        for ok in (True,)
+    ]
+    runs = [evals.summarize(rows, "fake", "agent", "prompt", "v2") for _ in range(2)]
+    evals.write_report(evals.summarize_repeats(runs), tmp_path)
+    monkeypatch.setattr(ui, "_report_files", lambda: {"r": tmp_path / "fake-agent-v2-x2.json"})
+    (listed,) = ui.list_reports()
+    assert listed["repeats"] == 2 and listed["accuracy"] == 100.0 and not listed["can_publish"]
+    assert [r["id"] for r in ui.load_report("r")["results"]] == ["a (run 1)", "a (run 2)"]

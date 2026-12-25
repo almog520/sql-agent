@@ -31,6 +31,9 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--ids", help="comma-separated case ids")
     ev.add_argument("--cases", default="v1", help="case set: v1 (clean), v2 (messy) or a path")
     ev.add_argument("--out", type=Path, default=evals.RESULTS_DIR, help="report folder")
+    ev.add_argument(
+        "--repeat", type=int, default=1, help="run the set N times and report mean and range"
+    )
     _llm_args(ev)
 
     ui = sub.add_parser("ui", help="open a local web page to run all of this with a form")
@@ -107,17 +110,34 @@ def main(argv: list[str] | None = None) -> int:
             cases = [c for c in cases if c.id in wanted]
         if args.limit:
             cases = cases[: args.limit]
-        summary = evals.run_eval(
-            llm,
-            con,
-            cases,
-            mode=args.mode,
-            schema_mode=args.schema_mode,
-            max_steps=args.max_steps,
-            case_set=args.cases,
-        )
+        runs = []
+        for i in range(1, max(args.repeat, 1) + 1):
+            if args.repeat > 1:
+                print(f"\n=== Run {i}/{args.repeat}")
+            run = evals.run_eval(
+                llm,
+                con,
+                cases,
+                mode=args.mode,
+                schema_mode=args.schema_mode,
+                max_steps=args.max_steps,
+                case_set=args.cases,
+            )
+            print(f"Run accuracy: {run['accuracy']}%")
+            runs.append(run)
+            if all(r["status"] == "error" for r in run["results"]):
+                break  # quota or auth problem: more runs would fail the same way
+        summary = runs[0] if len(runs) == 1 else evals.summarize_repeats(runs)
         json_path, md_path = evals.write_report(summary, args.out)
-        print(f"\nAccuracy: {summary['accuracy']}%  ({summary['accuracy_by_difficulty']})")
+        if len(runs) > 1:
+            print(
+                f"\nMean accuracy over {len(runs)} runs: {summary['accuracy']}% "
+                f"(range {summary['accuracy_min']}–{summary['accuracy_max']}%, "
+                f"flaky: {', '.join(summary['flaky']) or 'none'})"
+            )
+            summary = runs[-1]  # the API-error check below looks at the last run
+        else:
+            print(f"\nAccuracy: {summary['accuracy']}%  ({summary['accuracy_by_difficulty']})")
         print(f"Report: {md_path}  details: {json_path}")
         if all(r["status"] == "error" for r in summary["results"]):
             print("error: every case failed with an API error (see the report)", file=sys.stderr)
