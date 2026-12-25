@@ -258,7 +258,9 @@ async function showReports() {
       el("td", {textContent: r.case_set}),
       el("td", {textContent: r.model}),
       el("td", {textContent: r.mode + (r.schema_mode === "tools" ? ", schema via tools" : "")}),
-      el("td", {className: "n", textContent: `${r.accuracy}% (${r.passed}/${r.cases})`}),
+      el("td", {className: "n", textContent: r.repeats > 1
+        ? `${r.accuracy}% (mean of ${r.repeats} runs)`
+        : `${r.accuracy}% (${r.passed}/${r.cases})`}),
       el("td", {}, actions));
   }));
 }

@@ -201,13 +201,25 @@ def load_report(report_id: str) -> dict:
     path = _report_files().get(report_id)
     if path is None:
         raise BadRequest("Report not found.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    return _flatten_repeats(json.loads(path.read_text(encoding="utf-8")))
+
+
+def _flatten_repeats(report: dict) -> dict:
+    """A `--repeat` report keeps its cases per run; the page shows them as one list."""
+    if "runs" not in report:
+        return report
+    results = [
+        r | {"id": f"{r['id']} (run {i})"}
+        for i, run in enumerate(report["runs"], 1)
+        for r in run["results"]
+    ]
+    return {k: v for k, v in report.items() if k != "runs"} | {"results": results}
 
 
 def _is_complete(report: dict) -> bool:
     """Covers its whole case set with no API errors, so it is fair to publish as the result."""
     case_set = report.get("case_set", "v1")
-    if case_set not in evals.CASE_SETS:
+    if case_set not in evals.CASE_SETS or report.get("repeats", 1) > 1:
         return False
     ids = {c.id for c in evals.load_cases(case_set)}
     results = report["results"]
@@ -226,6 +238,7 @@ def list_reports() -> list[dict]:
                 "id": report_id,
                 "case_set": report.get("case_set", "v1"),
                 "passed": sum(r["correct"] for r in report["results"]),
+                "repeats": report.get("repeats", 1),
                 "official": official,
                 "can_publish": not official and _is_complete(report),
                 # Run folders are named by start time; official reports only have a date.

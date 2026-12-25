@@ -260,6 +260,90 @@ def summarize(
     }
 
 
+# ---------------------------------------------------------------- repeated runs
+
+FINISHED_STATUSES = {"ok", "no_final_answer"}  # the agent gave an answer (right or wrong)
+
+
+def summarize_repeats(runs: list[dict]) -> dict:
+    """Combine N runs of the same set: mean and range of accuracy, and which cases are flaky.
+
+    Why: LLM output varies from run to run (sampling, provider load, timeouts). One run can
+    move a 14-case score by 7 points per case, so a single number can't tell a real
+    improvement from noise. Reporting the spread across runs makes the claim honest.
+    """
+    accs = [r["accuracy"] for r in runs if r["accuracy"] is not None]
+    mean = sum(accs) / len(accs) if accs else None
+    std = (sum((a - mean) ** 2 for a in accs) / len(accs)) ** 0.5 if accs else None
+    per_case: dict[str, dict] = {}
+    for run in runs:
+        for r in run["results"]:
+            c = per_case.setdefault(
+                r["id"], {"difficulty": r["difficulty"], "passed": 0, "runs": 0, "failures": []}
+            )
+            c["runs"] += 1
+            if r["correct"]:
+                c["passed"] += 1
+            else:
+                kind = "wrong answer" if r["status"] in FINISHED_STATUSES else r["status"]
+                c["failures"].append(kind)
+    first = runs[0]
+    return {
+        **{k: first[k] for k in ("model", "mode", "schema_mode", "case_set")},
+        "date": time.strftime("%Y-%m-%d"),
+        "repeats": len(runs),
+        "cases": first["cases"],
+        "accuracy": round(mean, 1) if mean is not None else None,
+        "accuracy_runs": accs,
+        "accuracy_min": min(accs, default=None),
+        "accuracy_max": max(accs, default=None),
+        "accuracy_std": round(std, 1) if std is not None else None,
+        "always_pass": sorted(k for k, c in per_case.items() if c["passed"] == c["runs"]),
+        "flaky": sorted(k for k, c in per_case.items() if 0 < c["passed"] < c["runs"]),
+        "always_fail": sorted(k for k, c in per_case.items() if c["passed"] == 0),
+        "per_case": per_case,
+        "total_input_tokens": sum(r["total_input_tokens"] for r in runs),
+        "total_output_tokens": sum(r["total_output_tokens"] for r in runs),
+        "runs": runs,
+    }
+
+
+def repeats_to_markdown(s: dict) -> str:
+    runs = ", ".join(f"{a}%" for a in s["accuracy_runs"])
+    lines = [
+        f"# Eval {s['case_set']} × {s['repeats']} runs: {s['model']} · mode={s['mode']} · "
+        f"schema={s['schema_mode']} · {s['date']}",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Mean accuracy | **{s['accuracy']}%** (std {s['accuracy_std']}) |",
+        f"| Range | {s['accuracy_min']}% – {s['accuracy_max']}% |",
+        f"| Each run | {runs} |",
+        f"| Always pass / flaky / always fail | {len(s['always_pass'])} / {len(s['flaky'])} / "
+        f"{len(s['always_fail'])} |",
+        f"| Tokens in / out (all runs) | {s['total_input_tokens']:,} / "
+        f"{s['total_output_tokens']:,} |",
+        "",
+        "| Case | Difficulty | Passed | Failures |",
+        "|---|---|---|---|",
+    ]
+    for cid, c in s["per_case"].items():
+        if c["passed"] == c["runs"]:
+            continue  # keep the table about what varies or fails
+        fails = ", ".join(f"{n}× {k}" for k, n in _counts(c["failures"]).items())
+        lines.append(f"| {cid} | {c['difficulty']} | {c['passed']}/{c['runs']} | {fails} |")
+    if len(lines) and lines[-1].startswith("|---"):
+        lines.append("| _all cases passed in every run_ | | | |")
+    return "\n".join(lines) + "\n"
+
+
+def _counts(items: list[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for x in items:
+        out[x] = out.get(x, 0) + 1
+    return out
+
+
 def write_report(summary: dict, out_dir: Path = RESULTS_DIR) -> tuple[Path, Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     label = f"{summary['model'].replace(':', '_').replace('/', '_')}-{summary['mode']}"
@@ -267,9 +351,12 @@ def write_report(summary: dict, out_dir: Path = RESULTS_DIR) -> tuple[Path, Path
         label += f"-schema_{summary['schema_mode']}"
     if summary.get("case_set", "v1") != "v1":
         label += f"-{summary['case_set']}"
+    repeated = summary.get("repeats", 1) > 1
+    if repeated:
+        label += f"-x{summary['repeats']}"  # don't overwrite the single-run report
     json_path, md_path = out_dir / f"{label}.json", out_dir / f"{label}.md"
     json_path.write_text(json.dumps(summary, indent=2, default=str))
-    md_path.write_text(to_markdown(summary))
+    md_path.write_text(repeats_to_markdown(summary) if repeated else to_markdown(summary))
     return json_path, md_path
 
 

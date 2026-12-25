@@ -29,6 +29,9 @@ on:
         type: choice
         options: [v1, v2]
         default: v1
+      repeat:
+        description: "Run the set N times and report mean, range and flaky cases"
+        default: "1"
       limit:
         description: "Only the first N cases (empty = all)"
         required: false
@@ -72,10 +75,12 @@ jobs:
           SCHEMA_MODE: ${{ inputs.schema_mode }}
           LIMIT: ${{ inputs.limit }}
           CASES: ${{ inputs.cases }}
+          REPEAT: ${{ inputs.repeat }}
         run: |
           args=(--provider "$PROVIDER" --mode "$MODE" --schema-mode "$SCHEMA_MODE" --cases "$CASES")
           [ -n "$MODEL" ] && args+=(--model "$MODEL")
           [ -n "$LIMIT" ] && args+=(--limit "$LIMIT")
+          [ -n "$REPEAT" ] && args+=(--repeat "$REPEAT")
           sql-agent eval "${args[@]}"
       - name: Job summary
         if: ${{ always() }}
@@ -93,4 +98,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add evals/results
           git diff --cached --quiet || git commit -m "Update eval results (${{ inputs.provider }}, ${{ inputs.mode }}, ${{ inputs.cases }})"
-          git push
+          # Two runs can finish at once (that failed run #16): rebase on what landed, then push.
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
